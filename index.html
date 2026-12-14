@@ -24,6 +24,13 @@
         </div>
       </div>
       <div class="topbar-actions">
+        <button type="button" class="btn btn-cloud" id="btnCloudSync" title="設定 Google 試算表跨裝置同步">
+          <span class="cloud-dot" id="cloudDot" aria-hidden="true"></span>
+          <span id="cloudStatusText">☁️ 雲端同步</span>
+        </button>
+        <button type="button" class="btn btn-secondary btn-icon-only hidden" id="btnSyncNow" title="立即從雲端重新載入最新帳目">
+          🔄
+        </button>
         <button type="button" class="btn btn-ghost" id="btnSettings" title="自訂稱呼與設定">
           ⚙️ 設定稱呼
         </button>
@@ -255,8 +262,81 @@
     </main>
 
     <footer class="footer">
-      <p>資料自動保存在你的瀏覽器本機（LocalStorage），可隨時透過「分享連結」或「備份」同步給對方。</p>
+      <p id="footerSyncHint">未連結雲端時資料僅保存在本機瀏覽器；連結「☁️ 雲端同步」後，暱稱與所有欠款明細將自動同步至你的私人 Google 試算表。</p>
     </footer>
+  </div>
+
+  <!-- Cloud Sync Modal -->
+  <div class="modal-backdrop hidden" id="cloudModal" role="dialog" aria-modal="true" aria-labelledby="cloudModalTitle">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-header">
+        <h3 id="cloudModalTitle">☁️ Google 試算表雲端同步</h3>
+        <button type="button" class="icon-btn" id="btnCloseCloud" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="cloud-intro">
+          連結你自己的私人 Google 試算表後，<strong>自訂暱稱與所有欠款紀錄</strong>都會自動同步，換手機、換電腦打開都不會消失，且資料完全不會公開在 GitHub 上。
+        </p>
+
+        <form id="cloudForm" class="cloud-form">
+          <div class="form-group">
+            <label class="form-label" for="inputCloudUrl">Google Apps Script 網頁應用程式網址 <span class="req">*</span></label>
+            <input
+              type="url"
+              id="inputCloudUrl"
+              class="form-input"
+              placeholder="https://script.google.com/macros/s/.../exec"
+              required
+            />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="inputCloudToken">同步密碼（選填，需與腳本內 SYNC_PASSCODE 一致）</label>
+            <input
+              type="password"
+              id="inputCloudToken"
+              class="form-input"
+              placeholder="若腳本內留空，這裡也留空即可"
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="cloud-status-box hidden" id="cloudLastSyncBox">
+            <span id="cloudLastSyncText">尚未同步</span>
+          </div>
+
+          <div class="cloud-btn-row">
+            <button type="submit" class="btn btn-primary" id="btnSaveCloud">
+              連線並同步
+            </button>
+            <button type="button" class="btn btn-secondary hidden" id="btnForcePushCloud">
+              以本機覆蓋雲端
+            </button>
+            <button type="button" class="btn btn-secondary hidden" id="btnCopySyncShortcut">
+              🔗 複製跨裝置連線連結
+            </button>
+            <button type="button" class="btn btn-danger-ghost hidden" id="btnDisconnectCloud">
+              中斷連線
+            </button>
+          </div>
+        </form>
+
+        <details class="setup-guide">
+          <summary>📖 第一次設定教學（約 2 分鐘完成）</summary>
+          <ol class="setup-steps">
+            <li>打開 <a href="https://sheets.new" target="_blank" rel="noopener noreferrer">sheets.new</a> 建立一個新的私人 Google 試算表。</li>
+            <li>點上方選單「<strong>擴充功能</strong>」→「<strong>Apps Script</strong>」。</li>
+            <li>把裡面的預設程式碼全部刪掉，點下方按鈕複製腳本貼上，按儲存（Ctrl+S）。</li>
+            <li>（選填）如果想加密碼，修改腳本最上方的 <code>SYNC_PASSCODE = "你的密碼"</code>。</li>
+            <li>點右上角「<strong>部署</strong>」→「<strong>新增部署作業</strong>」→ 類型選「<strong>網頁應用程式</strong>」：<br />執行身分選「<strong>我</strong>」、誰可以存取選「<strong>所有人</strong>」，按部署並完成授權。</li>
+            <li>複製產生的「<strong>網頁應用程式網址</strong>」（結尾是 <code>/exec</code>），貼到上方欄位按「連線並同步」即可！</li>
+            <li>連線成功後，可點「<strong>🔗 複製跨裝置連線連結</strong>」存到 LINE 或書籤，換新手機／電腦打開一次就會自動連上！</li>
+          </ol>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnCopyGasCode">
+            📋 複製 Google Apps Script 程式碼
+          </button>
+        </details>
+      </div>
+    </div>
   </div>
 
   <!-- Settings Modal -->

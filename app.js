@@ -1,6 +1,7 @@
 (() => {
   const STORAGE_KEY = "sibling_ledger_records_v1";
   const SETTINGS_KEY = "sibling_ledger_settings_v2";
+  const CLOUD_CONFIG_KEY = "sibling_ledger_cloud_v1";
 
   const DEFAULT_SETTINGS = {
     myName: "A",
@@ -10,6 +11,13 @@
 
   let records = [];
   let settings = { ...DEFAULT_SETTINGS };
+  let cloudConfig = null; // { url: string, token: string }
+  let cloudState = "disconnected"; // 'disconnected' | 'syncing' | 'connected' | 'error'
+  let lastCloudSyncAt = 0;
+  let isPushingCloud = false;
+  let pendingCloudPush = false;
+  let cloudPushTimer = null;
+
   let filterStatus = "unpaid"; // 'unpaid' | 'all' | 'paid'
   let filterDirection = "all"; // 'all' | 'sister_owes_me' | 'me_owes_sister'
   let searchQuery = "";
@@ -85,6 +93,23 @@
     inputCurrency: document.getElementById("inputCurrency"),
     btnClearPaid: document.getElementById("btnClearPaid"),
 
+    btnCloudSync: document.getElementById("btnCloudSync"),
+    cloudStatusText: document.getElementById("cloudStatusText"),
+    btnSyncNow: document.getElementById("btnSyncNow"),
+    footerSyncHint: document.getElementById("footerSyncHint"),
+    cloudModal: document.getElementById("cloudModal"),
+    btnCloseCloud: document.getElementById("btnCloseCloud"),
+    cloudForm: document.getElementById("cloudForm"),
+    inputCloudUrl: document.getElementById("inputCloudUrl"),
+    inputCloudToken: document.getElementById("inputCloudToken"),
+    cloudLastSyncBox: document.getElementById("cloudLastSyncBox"),
+    cloudLastSyncText: document.getElementById("cloudLastSyncText"),
+    btnSaveCloud: document.getElementById("btnSaveCloud"),
+    btnForcePushCloud: document.getElementById("btnForcePushCloud"),
+    btnCopySyncShortcut: document.getElementById("btnCopySyncShortcut"),
+    btnDisconnectCloud: document.getElementById("btnDisconnectCloud"),
+    btnCopyGasCode: document.getElementById("btnCopyGasCode"),
+
     toastContainer: document.getElementById("toastContainer"),
   };
 
@@ -155,14 +180,39 @@
     } catch {
       settings = { ...DEFAULT_SETTINGS };
     }
+
+    try {
+      const savedCloud = localStorage.getItem(CLOUD_CONFIG_KEY);
+      if (savedCloud) {
+        const parsed = JSON.parse(savedCloud);
+        if (parsed && typeof parsed.url === "string" && parsed.url.trim()) {
+          cloudConfig = {
+            url: parsed.url.trim(),
+            token: typeof parsed.token === "string" ? parsed.token : "",
+          };
+        }
+      }
+    } catch {
+      cloudConfig = null;
+    }
   }
 
-  function saveRecords() {
+  function saveRecords({ skipCloud = false } = {}) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    if (!skipCloud) scheduleCloudPush();
   }
 
-  function saveSettings() {
+  function saveSettings({ skipCloud = false } = {}) {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    if (!skipCloud) scheduleCloudPush();
+  }
+
+  function saveCloudConfig() {
+    if (cloudConfig && cloudConfig.url) {
+      localStorage.setItem(CLOUD_CONFIG_KEY, JSON.stringify(cloudConfig));
+    } else {
+      localStorage.removeItem(CLOUD_CONFIG_KEY);
+    }
   }
 
   // Toast
@@ -878,9 +928,348 @@
     showToast(`已清除 ${paidCount} 筆已歸還紀錄`);
   });
 
+  // Cloud Sync (Google Apps Script / Google Sheets)
+  function formatTimeShort(ts) {
+    if (!ts) return "";
+    const d = new Date(ts);
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mm = String(d.getMinutes()).padStart(2, "0");
+    const ss = String(d.getSeconds()).padStart(2, "0");
+    return `${hh}:${mm}:${ss}`;
+  }
+
+  function updateCloudUI(status, detailMsg = "") {
+    cloudState = status;
+    els.btnCloudSync.classList.remove("is-connected", "is-syncing", "is-error");
+
+    const hasConfig = Boolean(cloudConfig && cloudConfig.url);
+    els.btnSyncNow.classList.toggle("hidden", !hasConfig);
+    els.btnForcePushCloud.classList.toggle("hidden", !hasConfig);
+    els.btnCopySyncShortcut.classList.toggle("hidden", !hasConfig);
+    els.btnDisconnectCloud.classList.toggle("hidden", !hasConfig);
+
+    if (!hasConfig) {
+      els.cloudStatusText.textContent = "☁️ 雲端同步";
+      els.cloudLastSyncBox.classList.add("hidden");
+      if (els.footerSyncHint) {
+        els.footerSyncHint.textContent =
+          "未連結雲端時資料僅保存在本機瀏覽器；連結「☁️ 雲端同步」後，暱稱與所有欠款明細將自動同步至你的私人 Google 試算表。";
+      }
+      return;
+    }
+
+    if (status === "syncing") {
+      els.btnCloudSync.classList.add("is-syncing");
+      els.cloudStatusText.textContent = "☁️ 同步中...";
+    } else if (status === "connected") {
+      els.btnCloudSync.classList.add("is-connected");
+      els.cloudStatusText.textContent = "☁️ 雲端已同步";
+      if (els.footerSyncHint) {
+        els.footerSyncHint.textContent = `已連結私人 Google 試算表，暱稱與所有紀錄會自動跨裝置同步（最後同步：${formatTimeShort(lastCloudSyncAt)}）。`;
+      }
+    } else if (status === "error") {
+      els.btnCloudSync.classList.add("is-error");
+      els.cloudStatusText.textContent = "⚠️ 同步失敗";
+    } else {
+      els.cloudStatusText.textContent = "☁️ 雲端同步";
+    }
+
+    if (detailMsg || lastCloudSyncAt) {
+      els.cloudLastSyncBox.classList.remove("hidden");
+      els.cloudLastSyncText.textContent =
+        detailMsg || `上次同步成功時間：${formatTimeShort(lastCloudSyncAt)}`;
+    }
+  }
+
+  function validateCloudUrl(url) {
+    const trimmed = String(url || "").trim();
+    if (!trimmed) return "請輸入 Google Apps Script 網頁應用程式網址";
+    if (!trimmed.startsWith("https://script.google.com/")) {
+      return "網址格式不正確，應以 https://script.google.com/ 開頭";
+    }
+    return null;
+  }
+
+  async function cloudFetchState(config) {
+    const sep = config.url.includes("?") ? "&" : "?";
+    const reqUrl = `${config.url}${sep}token=${encodeURIComponent(config.token || "")}&_t=${Date.now()}`;
+    const res = await fetch(reqUrl, { method: "GET", redirect: "follow" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data || data.ok !== true) {
+      if (data && data.error === "INVALID_PASSCODE") {
+        throw new Error("同步密碼不正確，請確認與試算表腳本中的 SYNC_PASSCODE 一致");
+      }
+      throw new Error((data && data.error) || "雲端回應格式異常");
+    }
+    return data;
+  }
+
+  async function cloudPushNow() {
+    if (!cloudConfig || !cloudConfig.url) return;
+    if (isPushingCloud) {
+      pendingCloudPush = true;
+      return;
+    }
+
+    isPushingCloud = true;
+    pendingCloudPush = false;
+    updateCloudUI("syncing");
+
+    try {
+      const res = await fetch(cloudConfig.url, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        redirect: "follow",
+        body: JSON.stringify({
+          token: cloudConfig.token || "",
+          settings,
+          records,
+        }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (!data || data.ok !== true) {
+        if (data && data.error === "INVALID_PASSCODE") {
+          throw new Error("同步密碼不正確");
+        }
+        throw new Error((data && data.error) || "上傳雲端失敗");
+      }
+      lastCloudSyncAt = Date.now();
+      updateCloudUI("connected", `已自動同步至 Google 試算表（${formatTimeShort(lastCloudSyncAt)}）`);
+    } catch (err) {
+      updateCloudUI("error", `同步失敗：${err.message || err}`);
+      showToast(`雲端同步失敗：${err.message || "請檢查網路或網址"}`);
+    } finally {
+      isPushingCloud = false;
+      if (pendingCloudPush) {
+        pendingCloudPush = false;
+        cloudPushNow();
+      }
+    }
+  }
+
+  function scheduleCloudPush() {
+    if (!cloudConfig || !cloudConfig.url) return;
+    if (cloudPushTimer) clearTimeout(cloudPushTimer);
+    cloudPushTimer = setTimeout(() => {
+      cloudPushTimer = null;
+      cloudPushNow();
+    }, 350);
+  }
+
+  async function pullFromCloud({ silent = false, interactiveMerge = false, allowInitUpload = true } = {}) {
+    if (!cloudConfig || !cloudConfig.url) return false;
+    updateCloudUI("syncing");
+    try {
+      const data = await cloudFetchState(cloudConfig);
+      const cloudRecords = Array.isArray(data.records) ? data.records : [];
+      const hasLocalCustomSettings =
+        settings.myName !== DEFAULT_SETTINGS.myName ||
+        settings.sisterName !== DEFAULT_SETTINGS.sisterName ||
+        settings.currency !== DEFAULT_SETTINGS.currency;
+
+      if (!data.hasData && allowInitUpload && (records.length > 0 || hasLocalCustomSettings)) {
+        // Cloud sheet is fresh; initialize it with current local data
+        await cloudPushNow();
+        if (!silent) showToast("已將本機帳本與稱呼初始化上傳到雲端試算表！");
+        return true;
+      }
+
+      if (data.settings) {
+        settings = {
+          myName: String(data.settings.myName || DEFAULT_SETTINGS.myName).trim() || DEFAULT_SETTINGS.myName,
+          sisterName:
+            String(data.settings.sisterName || DEFAULT_SETTINGS.sisterName).trim() || DEFAULT_SETTINGS.sisterName,
+          currency: String(data.settings.currency || DEFAULT_SETTINGS.currency).trim() || DEFAULT_SETTINGS.currency,
+        };
+        saveSettings({ skipCloud: true });
+      }
+
+      if (interactiveMerge && records.length > 0 && cloudRecords.length > 0) {
+        const cloudIds = new Set(cloudRecords.map((r) => r.id));
+        const localOnly = records.filter((r) => !cloudIds.has(r.id));
+        if (localOnly.length > 0) {
+          const shouldMerge = confirm(
+            `雲端已有 ${cloudRecords.length} 筆紀錄，本機另有 ${localOnly.length} 筆尚未在雲端的紀錄。\n按「確定」合併上傳到雲端；按「取消」改以雲端資料為主。`
+          );
+          if (shouldMerge) {
+            records = [...localOnly, ...cloudRecords];
+            saveRecords({ skipCloud: true });
+            renderAll();
+            await cloudPushNow();
+            if (!silent) showToast(`已合併本機 ${localOnly.length} 筆紀錄並同步至雲端！`);
+            return true;
+          }
+        }
+      }
+
+      records = cloudRecords;
+      saveRecords({ skipCloud: true });
+      renderAll();
+      lastCloudSyncAt = Date.now();
+      updateCloudUI("connected", `已從 Google 試算表同步完成（${formatTimeShort(lastCloudSyncAt)}）`);
+      if (!silent) showToast("已從雲端試算表載入最新暱稱與紀錄！");
+      return true;
+    } catch (err) {
+      updateCloudUI("error", `連線失敗：${err.message || err}`);
+      if (!silent) showToast(`雲端連線失敗：${err.message || "請確認網址與部署權限"}`);
+      return false;
+    }
+  }
+
+  function openCloudModal() {
+    els.inputCloudUrl.value = cloudConfig?.url || "";
+    els.inputCloudToken.value = cloudConfig?.token || "";
+    updateCloudUI(cloudState);
+    els.cloudModal.classList.remove("hidden");
+  }
+
+  function closeCloudModal() {
+    els.cloudModal.classList.add("hidden");
+  }
+
+  els.btnCloudSync.addEventListener("click", openCloudModal);
+  els.btnCloseCloud.addEventListener("click", closeCloudModal);
+  els.cloudModal.addEventListener("click", (e) => {
+    if (e.target === els.cloudModal) closeCloudModal();
+  });
+
+  els.btnSyncNow.addEventListener("click", () => {
+    pullFromCloud({ silent: false, interactiveMerge: false, allowInitUpload: false });
+  });
+
+  els.cloudForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const url = els.inputCloudUrl.value.trim();
+    const token = els.inputCloudToken.value;
+    const errMsg = validateCloudUrl(url);
+    if (errMsg) {
+      showToast(errMsg);
+      els.inputCloudUrl.focus();
+      return;
+    }
+
+    const prevConfig = cloudConfig;
+    cloudConfig = { url, token };
+    els.btnSaveCloud.disabled = true;
+    els.btnSaveCloud.textContent = "連線中...";
+
+    const ok = await pullFromCloud({ silent: false, interactiveMerge: true, allowInitUpload: true });
+    els.btnSaveCloud.disabled = false;
+    els.btnSaveCloud.textContent = "連線並同步";
+
+    if (ok) {
+      saveCloudConfig();
+      updateCloudUI("connected");
+    } else {
+      cloudConfig = prevConfig;
+      updateCloudUI(prevConfig ? "error" : "disconnected", els.cloudLastSyncText.textContent);
+    }
+  });
+
+  els.btnForcePushCloud.addEventListener("click", async () => {
+    if (!cloudConfig) return;
+    if (!confirm("確定要用目前本機的稱呼與全部紀錄覆蓋雲端試算表嗎？")) return;
+    await cloudPushNow();
+    showToast("已將本機帳本上傳覆蓋雲端！");
+  });
+
+  els.btnCopySyncShortcut.addEventListener("click", async () => {
+    if (!cloudConfig || !cloudConfig.url) return;
+    try {
+      const encoded = encodePayload({ u: cloudConfig.url, t: cloudConfig.token || "" });
+      const baseUrl = window.location.href.split("#")[0];
+      const syncUrl = `${baseUrl}#sync=${encoded}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(syncUrl);
+        showToast("已複製跨裝置連線連結！傳到新手機或存成書籤，打開即自動同步");
+      } else {
+        prompt("請複製以下跨裝置連線連結：", syncUrl);
+      }
+    } catch {
+      showToast("產生連線連結失敗");
+    }
+  });
+
+  els.btnDisconnectCloud.addEventListener("click", () => {
+    if (!confirm("確定要中斷這台裝置與 Google 試算表的雲端連線嗎？（不會刪除雲端或本機資料）")) return;
+    cloudConfig = null;
+    lastCloudSyncAt = 0;
+    saveCloudConfig();
+    els.inputCloudUrl.value = "";
+    els.inputCloudToken.value = "";
+    updateCloudUI("disconnected");
+    showToast("已中斷雲端連線");
+  });
+
+  els.btnCopyGasCode.addEventListener("click", async () => {
+    try {
+      const res = await fetch("./google-apps-script.gs");
+      if (!res.ok) throw new Error("fetch failed");
+      const code = await res.text();
+      await navigator.clipboard.writeText(code);
+      showToast("已複製 Google Apps Script 程式碼！");
+    } catch {
+      window.open("./google-apps-script.gs", "_blank", "noopener,noreferrer");
+      showToast("已為你開啟腳本檔案，請全選複製即可");
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      closeSettingsModal();
+      closeCloudModal();
+    }
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (
+      document.visibilityState === "visible" &&
+      cloudConfig &&
+      !isPushingCloud &&
+      !cloudPushTimer &&
+      Date.now() - lastCloudSyncAt > 15000
+    ) {
+      pullFromCloud({ silent: true, interactiveMerge: false, allowInitUpload: false });
+    }
+  });
+
+  async function checkUrlHashForSyncConfig() {
+    const hash = window.location.hash;
+    if (!hash.startsWith("#sync=")) return false;
+    try {
+      const raw = hash.slice("#sync=".length);
+      const decoded = decodePayload(raw);
+      if (decoded && typeof decoded.u === "string" && !validateCloudUrl(decoded.u)) {
+        cloudConfig = {
+          url: decoded.u.trim(),
+          token: typeof decoded.t === "string" ? decoded.t : "",
+        };
+        saveCloudConfig();
+        history.replaceState(null, "", window.location.pathname + window.location.search);
+        const ok = await pullFromCloud({ silent: true, interactiveMerge: false, allowInitUpload: true });
+        if (ok) {
+          showToast("已自動連結雲端試算表並同步最新暱稱與帳目！");
+        }
+        return true;
+      }
+    } catch {
+      // Ignore malformed sync hash
+    }
+    return false;
+  }
+
   // Initialize
   loadState();
   els.inputDate.value = getTodayString();
   renderAll();
+  updateCloudUI(cloudConfig ? "syncing" : "disconnected");
   checkUrlHashForSharedData();
+  (async () => {
+    const connectedViaHash = await checkUrlHashForSyncConfig();
+    if (!connectedViaHash && cloudConfig) {
+      pullFromCloud({ silent: true, interactiveMerge: false, allowInitUpload: true });
+    }
+  })();
 })();
