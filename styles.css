@@ -537,12 +537,13 @@ body {
   position: fixed;
   left: 0;
   top: 0;
-  z-index: 410;
+  z-index: 395;
   pointer-events: none;
   user-select: none;
-  font-size: 28px;
+  font-size: 20px;
   line-height: 1;
-  animation: mascotSparkleFade 1.15s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  animation: mascotSparkleFade 0.8s ease-out forwards;
 }
 
 @keyframes mascotPyopyo {
@@ -570,18 +571,15 @@ body {
 
 @keyframes mascotSparkleFade {
   0% {
-    transform: translate(-50%, -50%) scale(0.45) rotate(0deg);
+    transform: translate(-50%, -50%) scale(0.55) rotate(0deg);
     opacity: 0;
   }
-  15% {
-    transform: translate(-50%, -50%) scale(1.15) rotate(var(--srot, 10deg));
-    opacity: 1;
-  }
-  75% {
-    opacity: 0.95;
+  18% {
+    transform: translate(-50%, -50%) scale(1) rotate(var(--srot, 8deg));
+    opacity: 0.88;
   }
   100% {
-    transform: translate(calc(-50% + var(--sx, 0px)), calc(-50% + var(--sy, -36px))) scale(1.25) rotate(var(--srot2, 24deg));
+    transform: translate(calc(-50% + var(--sx, 0px)), calc(-50% + var(--sy, -22px))) scale(1.08) rotate(var(--srot2, 18deg));
     opacity: 0;
   }
 }

@@ -1589,16 +1589,16 @@
       const sp = document.createElement("span");
       sp.className = "mascot-sparkle";
       sp.textContent = symbol;
-      const offsetX = (Math.random() - 0.5) * 44;
-      const offsetY = (Math.random() - 0.5) * 44;
+      const offsetX = (Math.random() - 0.5) * 28;
+      const offsetY = (Math.random() - 0.5) * 28;
       sp.style.left = `${x + offsetX}px`;
       sp.style.top = `${y + offsetY}px`;
-      sp.style.setProperty("--sx", `${(Math.random() - 0.5) * 90}px`);
-      sp.style.setProperty("--sy", `${-25 - Math.random() * 55}px`);
-      sp.style.setProperty("--srot", `${(Math.random() - 0.5) * 28}deg`);
-      sp.style.setProperty("--srot2", `${(Math.random() - 0.5) * 60}deg`);
+      sp.style.setProperty("--sx", `${(Math.random() - 0.5) * 44}px`);
+      sp.style.setProperty("--sy", `${-16 - Math.random() * 28}px`);
+      sp.style.setProperty("--srot", `${(Math.random() - 0.5) * 18}deg`);
+      sp.style.setProperty("--srot2", `${(Math.random() - 0.5) * 36}deg`);
       document.body.appendChild(sp);
-      setTimeout(() => sp.remove(), 1200);
+      setTimeout(() => sp.remove(), 840);
     }
 
     function launchOrbitEasterEgg() {
@@ -1665,13 +1665,10 @@
         lastX = x;
         lastY = y;
 
-        if (now - lastSparkleAt > 45) {
+        if (now - lastSparkleAt > 55) {
           lastSparkleAt = now;
-          const syms = ["🐧", "✨", "🐧", "💜", "⭐", "🐧"];
+          const syms = ["🐧", "🐧", "✨", "🐧", "⭐"];
           spawnSparkle(x, y, syms[Math.floor(Math.random() * syms.length)]);
-          if (Math.random() < 0.65) {
-            spawnSparkle(x, y, "🐧");
-          }
         }
 
         if (p < 1) {
@@ -1747,13 +1744,13 @@
     let isAnimating = false;
 
     const SINGLE_WRENCH_SVG =
-      '<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true" style="display:block;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.22));">' +
+      '<svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true" style="display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.14));">' +
       '<g transform="rotate(42 12 12)">' +
       '<path d="M9.8 2.5 L9.8 6.2 L14.2 6.2 L14.2 2.5 C16.2 3.3 17 5.2 16.5 7.4 C16.1 9.0 14.8 10.0 13.7 10.4 L13.7 19.8 A1.7 1.7 0 0 1 10.3 19.8 L10.3 10.4 C9.2 10.0 7.9 9.0 7.5 7.4 C7.0 5.2 7.8 3.3 9.8 2.5 Z" fill="#c6d4e6" stroke="#2c3340" stroke-width="1.5" stroke-linejoin="round"/>' +
       '<circle cx="12" cy="19.5" r="0.85" fill="#ffffff" stroke="#2c3340" stroke-width="0.9"/>' +
       "</g></svg>";
 
-    function spawnSparkle(x, y, symbol = "☁️", spread = 55) {
+    function spawnSparkle(x, y, symbol = "☁️", spread = 38) {
       const sp = document.createElement("span");
       sp.className = "mascot-sparkle";
       if (symbol === "WRENCH") {
@@ -1762,20 +1759,20 @@
         sp.textContent = symbol;
       }
       const angle = Math.random() * Math.PI * 2;
-      const dist = 18 + Math.random() * spread;
-      const sx = Math.cos(angle) * (45 + Math.random() * 85);
-      const sy = Math.sin(angle) * (35 + Math.random() * 65) - 25;
+      const dist = 16 + Math.random() * spread;
+      const sx = Math.cos(angle) * (24 + Math.random() * 40);
+      const sy = Math.sin(angle) * (20 + Math.random() * 30) - 16;
       sp.style.left = `${x + Math.cos(angle) * dist}px`;
       sp.style.top = `${y + Math.sin(angle) * dist}px`;
       sp.style.setProperty("--sx", `${sx}px`);
       sp.style.setProperty("--sy", `${sy}px`);
-      sp.style.setProperty("--srot", `${(Math.random() - 0.5) * 35}deg`);
-      sp.style.setProperty("--srot2", `${(Math.random() - 0.5) * 75}deg`);
+      sp.style.setProperty("--srot", `${(Math.random() - 0.5) * 22}deg`);
+      sp.style.setProperty("--srot2", `${(Math.random() - 0.5) * 44}deg`);
       document.body.appendChild(sp);
-      setTimeout(() => sp.remove(), 1200);
+      setTimeout(() => sp.remove(), 840);
     }
 
-    function spawnBurst(x, y, count = 6, spread = 60) {
+    function spawnBurst(x, y, count = 4, spread = 42) {
       const syms = ["WRENCH", "☁️", "💤"];
       for (let i = 0; i < count; i++) {
         spawnSparkle(x, y, syms[i % syms.length], spread);
@@ -1924,10 +1921,9 @@
 
         flyer.style.transform = `translate3d(${x - flyWidth / 2}px, ${y - flyHeight / 2}px, 0) scale(${scaleX * growth}, ${scaleY * growth}) rotate(${rot}deg)`;
 
-        if (now - lastSparkleAt > 50 && y > -60) {
+        if (now - lastSparkleAt > 65 && y > -40) {
           lastSparkleAt = now;
-          const ringSpread = 36 + 26 * growth;
-          spawnSparkle(x, y, trailSyms[Math.floor(Math.random() * trailSyms.length)], ringSpread);
+          const ringSpread = 28 + 18 * growth;
           spawnSparkle(x, y, trailSyms[Math.floor(Math.random() * trailSyms.length)], ringSpread);
         }
 
@@ -1935,21 +1931,21 @@
           requestAnimationFrame(stepBounce);
         } else {
           if (!hop.isExit) {
-            // Big lively burst on every landing!
-            spawnBurst(hop.toX, hop.toY, 9, 45 + 25 * hop.toSize);
+            // Gentle landing puff
+            spawnBurst(hop.toX, hop.toY, 4, 34 + 16 * hop.toSize);
             hopIndex += 1;
             hopStart = performance.now();
             requestAnimationFrame(stepBounce);
           } else {
-            // Exited screen! Shower of wrenches, clouds & zzz near top edge
-            spawnBurst(hop.toX, 42, 12, 90);
+            // Exited screen! Gentle farewell puff near top edge
+            spawnBurst(hop.toX, 34, 5, 56);
             flyer.remove();
 
             setTimeout(() => {
               mascotBtn.classList.remove("is-gone");
               mascotBtn.classList.add("return-pop");
               const backRect = mascotBtn.getBoundingClientRect();
-              spawnBurst(backRect.left + backRect.width / 2, backRect.top + 20, 3, 28);
+              spawnSparkle(backRect.left + backRect.width / 2, backRect.top + 14, "☁️", 12);
               setTimeout(() => {
                 mascotBtn.classList.remove("return-pop");
                 isAnimating = false;
