@@ -1,10 +1,10 @@
 (() => {
   const STORAGE_KEY = "sibling_ledger_records_v1";
-  const SETTINGS_KEY = "sibling_ledger_settings_v1";
+  const SETTINGS_KEY = "sibling_ledger_settings_v2";
 
   const DEFAULT_SETTINGS = {
-    myName: "我",
-    sisterName: "妹妹",
+    myName: "A",
+    sisterName: "B",
     currency: "NT$",
   };
 
@@ -39,6 +39,8 @@
     editingId: document.getElementById("editingId"),
     optSisterOwesMe: document.getElementById("optSisterOwesMe"),
     optMeOwesSister: document.getElementById("optMeOwesSister"),
+    hintSisterOwesMe: document.getElementById("hintSisterOwesMe"),
+    hintMeOwesSister: document.getElementById("hintMeOwesSister"),
     labelAmountCurrency: document.getElementById("labelAmountCurrency"),
     inputAmount: document.getElementById("inputAmount"),
     inputDate: document.getElementById("inputDate"),
@@ -121,9 +123,9 @@
 
   function directionLabel(dir) {
     if (dir === "sister_owes_me") {
-      return `${settings.sisterName}欠${settings.myName}`;
+      return `${settings.sisterName} 欠 ${settings.myName}`;
     }
-    return `${settings.myName}欠${settings.sisterName}`;
+    return `${settings.myName} 欠 ${settings.sisterName}`;
   }
 
   // Persistence
@@ -233,15 +235,21 @@
 
   // Render Labels from Settings
   function renderDynamicLabels() {
-    const sOwesM = `${settings.sisterName}欠${settings.myName}`;
-    const mOwesS = `${settings.myName}欠${settings.sisterName}`;
+    const sOwesM = `${settings.sisterName} 欠 ${settings.myName}`;
+    const mOwesS = `${settings.myName} 欠 ${settings.sisterName}`;
 
     els.labelSisterOwesMe.textContent = `${sOwesM}（未歸還）`;
     els.labelMeOwesSister.textContent = `${mOwesS}（未歸還）`;
     els.optSisterOwesMe.textContent = sOwesM;
     els.optMeOwesSister.textContent = mOwesS;
-    els.filterOptSisterOwes.textContent = `只看${sOwesM}`;
-    els.filterOptMeOwes.textContent = `只看${mOwesS}`;
+    if (els.hintSisterOwesMe) {
+      els.hintSisterOwesMe.textContent = `${settings.myName} 先代墊／借給 ${settings.sisterName}`;
+    }
+    if (els.hintMeOwesSister) {
+      els.hintMeOwesSister.textContent = `${settings.sisterName} 先代墊／借給 ${settings.myName}`;
+    }
+    els.filterOptSisterOwes.textContent = `只看 ${sOwesM}`;
+    els.filterOptMeOwes.textContent = `只看 ${mOwesS}`;
     if (els.labelAmountCurrency) {
       els.labelAmountCurrency.textContent = settings.currency;
     }
@@ -265,15 +273,15 @@
     if (stats.net > 0) {
       els.netCard.classList.add("state-incoming");
       els.netBadge.textContent = "互相抵銷後結算";
-      els.netHeadline.textContent = `${settings.sisterName}淨欠${settings.myName}`;
+      els.netHeadline.textContent = `${settings.sisterName} 淨欠 ${settings.myName}`;
       els.netAmount.textContent = formatMoney(stats.net);
-      els.netSubtext.textContent = `${settings.sisterName}總共還你 ${formatMoney(stats.net)} 就兩清了`;
+      els.netSubtext.textContent = `${settings.sisterName} 總共還給 ${settings.myName} ${formatMoney(stats.net)} 就兩清了`;
     } else if (stats.net < 0) {
       els.netCard.classList.add("state-outgoing");
       els.netBadge.textContent = "互相抵銷後結算";
-      els.netHeadline.textContent = `${settings.myName}淨欠${settings.sisterName}`;
+      els.netHeadline.textContent = `${settings.myName} 淨欠 ${settings.sisterName}`;
       els.netAmount.textContent = formatMoney(Math.abs(stats.net));
-      els.netSubtext.textContent = `${settings.myName}總共還${settings.sisterName} ${formatMoney(Math.abs(stats.net))} 就兩清了`;
+      els.netSubtext.textContent = `${settings.myName} 總共還給 ${settings.sisterName} ${formatMoney(Math.abs(stats.net))} 就兩清了`;
     } else {
       els.netCard.classList.add("state-even");
       els.netBadge.textContent = "目前結算";
@@ -601,9 +609,9 @@
     const stats = computeStats();
     let msg = `確定要將目前 ${unpaid.length} 筆未歸還項目全部標記為「已歸還」嗎？`;
     if (stats.net > 0) {
-      msg = `確認${settings.sisterName}已還清淨額 ${formatMoney(stats.net)}，並將所有 ${unpaid.length} 筆未歸還項目全部標記為「已歸還」嗎？`;
+      msg = `確認 ${settings.sisterName} 已還清淨額 ${formatMoney(stats.net)}，並將所有 ${unpaid.length} 筆未歸還項目全部標記為「已歸還」嗎？`;
     } else if (stats.net < 0) {
-      msg = `確認${settings.myName}已還清淨額 ${formatMoney(Math.abs(stats.net))}，並將所有 ${unpaid.length} 筆未歸還項目全部標記為「已歸還」嗎？`;
+      msg = `確認 ${settings.myName} 已還清淨額 ${formatMoney(Math.abs(stats.net))}，並將所有 ${unpaid.length} 筆未歸還項目全部標記為「已歸還」嗎？`;
     }
 
     if (!confirm(msg)) return;
@@ -627,16 +635,16 @@
 
     let headline = "目前兩清，互不相欠 ✨";
     if (stats.net > 0) {
-      headline = `${settings.sisterName}淨欠${settings.myName} ${formatMoney(stats.net)}`;
+      headline = `${settings.sisterName} 淨欠 ${settings.myName} ${formatMoney(stats.net)}`;
     } else if (stats.net < 0) {
-      headline = `${settings.myName}淨欠${settings.sisterName} ${formatMoney(Math.abs(stats.net))}`;
+      headline = `${settings.myName} 淨欠 ${settings.sisterName} ${formatMoney(Math.abs(stats.net))}`;
     }
 
     const lines = [
-      `📒 ${settings.myName}與${settings.sisterName}欠款對帳單（${getTodayString()}）`,
+      `📒 ${settings.myName} 與 ${settings.sisterName} 欠款對帳單（${getTodayString()}）`,
       `【結算結果】${headline}`,
-      `・${settings.sisterName}欠${settings.myName}（未還）：${formatMoney(stats.sisterOwes)}（${stats.sisterCount} 筆）`,
-      `・${settings.myName}欠${settings.sisterName}（未還）：${formatMoney(stats.meOwes)}（${stats.meCount} 筆）`,
+      `・${settings.sisterName} 欠 ${settings.myName}（未還）：${formatMoney(stats.sisterOwes)}（${stats.sisterCount} 筆）`,
+      `・${settings.myName} 欠 ${settings.sisterName}（未還）：${formatMoney(stats.meOwes)}（${stats.meCount} 筆）`,
     ];
 
     if (unpaid.length > 0) {
@@ -683,7 +691,7 @@
       const shareUrl = `${baseUrl}#data=${encoded}`;
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(shareUrl);
-        showToast("已複製分享連結！傳給妹妹打開就能看到最新帳目");
+        showToast("已複製分享連結！傳給對方打開就能看到最新帳目");
       } else {
         prompt("請複製以下分享連結：", shareUrl);
       }

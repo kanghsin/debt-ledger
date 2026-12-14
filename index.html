@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>姊妹記帳本｜互相欠款紀錄</title>
+  <title>欠款記帳本</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -19,15 +19,15 @@
       <div class="brand">
         <div class="brand-icon" aria-hidden="true">📒</div>
         <div>
-          <h1 class="brand-title">姊妹欠款記帳本</h1>
-          <p class="brand-subtitle">輕鬆登記互相代墊與借款，一鍵勾選歸還並自動結算</p>
+          <h1 class="brand-title">欠款記帳本</h1>
+          <p class="brand-subtitle">輕鬆登記 A 與 B 互相代墊與借款，一鍵勾選歸還並自動結算</p>
         </div>
       </div>
       <div class="topbar-actions">
         <button type="button" class="btn btn-ghost" id="btnSettings" title="自訂稱呼與設定">
           ⚙️ 設定稱呼
         </button>
-        <button type="button" class="btn btn-secondary" id="btnCopySummary" title="複製明細貼給妹妹看">
+        <button type="button" class="btn btn-secondary" id="btnCopySummary" title="複製明細傳給對方對帳">
           📋 複製對帳單
         </button>
         <button type="button" class="btn btn-secondary" id="btnShareLink" title="產生包含目前資料的分享連結">
@@ -69,7 +69,7 @@
         <article class="stat-card stat-incoming">
           <div class="stat-label">
             <span class="dot dot-incoming"></span>
-            <span id="labelSisterOwesMe">妹妹欠我（未歸還）</span>
+            <span id="labelSisterOwesMe">B 欠 A（未歸還）</span>
           </div>
           <div class="stat-value" id="statSisterOwes">NT$ 0</div>
           <div class="stat-meta" id="statSisterCount">0 筆未歸還</div>
@@ -78,7 +78,7 @@
         <article class="stat-card stat-outgoing">
           <div class="stat-label">
             <span class="dot dot-outgoing"></span>
-            <span id="labelMeOwesSister">我欠妹妹（未歸還）</span>
+            <span id="labelMeOwesSister">A 欠 B（未歸還）</span>
           </div>
           <div class="stat-value" id="statMeOwes">NT$ 0</div>
           <div class="stat-meta" id="statMeCount">0 筆未歸還</div>
@@ -115,16 +115,16 @@
                 <input type="radio" name="direction" value="sister_owes_me" checked />
                 <span class="dir-box">
                   <span class="dir-icon">💰</span>
-                  <span class="dir-text" id="optSisterOwesMe">妹妹欠我</span>
-                  <span class="dir-hint">我先代墊／借給她</span>
+                  <span class="dir-text" id="optSisterOwesMe">B 欠 A</span>
+                  <span class="dir-hint" id="hintSisterOwesMe">A 先代墊／借給 B</span>
                 </span>
               </label>
               <label class="dir-option dir-outgoing">
                 <input type="radio" name="direction" value="me_owes_sister" />
                 <span class="dir-box">
                   <span class="dir-icon">💸</span>
-                  <span class="dir-text" id="optMeOwesSister">我欠妹妹</span>
-                  <span class="dir-hint">她先代墊／向她借</span>
+                  <span class="dir-text" id="optMeOwesSister">A 欠 B</span>
+                  <span class="dir-hint" id="hintMeOwesSister">B 先代墊／借給 A</span>
                 </span>
               </label>
             </div>
@@ -226,8 +226,8 @@
           <div class="filter-controls">
             <select id="filterDirection" class="form-select" aria-label="依欠款方向篩選">
               <option value="all">雙方全部</option>
-              <option value="sister_owes_me" id="filterOptSisterOwes">只看妹妹欠我</option>
-              <option value="me_owes_sister" id="filterOptMeOwes">只看我欠妹妹</option>
+              <option value="sister_owes_me" id="filterOptSisterOwes">只看 B 欠 A</option>
+              <option value="me_owes_sister" id="filterOptMeOwes">只看 A 欠 B</option>
             </select>
             <input
               type="search"
@@ -268,12 +268,12 @@
       </div>
       <form id="settingsForm" class="modal-body">
         <div class="form-group">
-          <label class="form-label" for="inputMyName">我的稱呼</label>
-          <input type="text" id="inputMyName" class="form-input" maxlength="10" placeholder="我" required />
+          <label class="form-label" for="inputMyName">對象 A 的稱呼</label>
+          <input type="text" id="inputMyName" class="form-input" maxlength="10" placeholder="A" required />
         </div>
         <div class="form-group">
-          <label class="form-label" for="inputSisterName">妹妹的稱呼</label>
-          <input type="text" id="inputSisterName" class="form-input" maxlength="10" placeholder="妹妹" required />
+          <label class="form-label" for="inputSisterName">對象 B 的稱呼</label>
+          <input type="text" id="inputSisterName" class="form-input" maxlength="10" placeholder="B" required />
         </div>
         <div class="form-group">
           <label class="form-label" for="inputCurrency">幣別符號</label>
