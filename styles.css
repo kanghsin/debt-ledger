@@ -537,11 +537,12 @@ body {
   position: fixed;
   left: 0;
   top: 0;
-  z-index: 395;
+  z-index: 410;
   pointer-events: none;
   user-select: none;
-  font-size: 22px;
-  animation: mascotSparkleFade 0.65s ease-out forwards;
+  font-size: 28px;
+  line-height: 1;
+  animation: mascotSparkleFade 1.15s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
 }
 
 @keyframes mascotPyopyo {
@@ -568,8 +569,21 @@ body {
 }
 
 @keyframes mascotSparkleFade {
-  0% { transform: translate(-50%, -50%) scale(0.5); opacity: 0.95; }
-  100% { transform: translate(-50%, -50%) translateY(-16px) scale(1.3); opacity: 0; }
+  0% {
+    transform: translate(-50%, -50%) scale(0.45) rotate(0deg);
+    opacity: 0;
+  }
+  15% {
+    transform: translate(-50%, -50%) scale(1.15) rotate(var(--srot, 10deg));
+    opacity: 1;
+  }
+  75% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(calc(-50% + var(--sx, 0px)), calc(-50% + var(--sy, -36px))) scale(1.25) rotate(var(--srot2, 24deg));
+    opacity: 0;
+  }
 }
 
 /* Main Grid */
