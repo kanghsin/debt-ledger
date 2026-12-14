@@ -1629,7 +1629,7 @@
       const totalAngle = totalLaps * Math.PI * 2;
       const orbitDurationMs = 2350; // 5 fast laps (~0.47s per lap)
       const vanishDurationMs = 260;
-      const returnDelayMs = 5000; // return to original spot after 5 seconds
+      const returnDelayMs = 3000; // return to original spot after 3 seconds
 
       const startTime = performance.now();
       let lastSparkleAt = 0;
@@ -1660,7 +1660,7 @@
 
         if (now - lastSparkleAt > 65) {
           lastSparkleAt = now;
-          const syms = ["✨", "💜", "⭐"];
+          const syms = ["🐧", "✨", "🐧", "💜", "⭐", "🐧"];
           spawnSparkle(x, y, syms[Math.floor(Math.random() * syms.length)]);
         }
 
@@ -1670,7 +1670,7 @@
           // Vanish poof after 5 laps
           const vanishStart = performance.now();
           spawnSparkle(lastX - 10, lastY - 8, "💨");
-          spawnSparkle(lastX + 12, lastY + 4, "✨");
+          spawnSparkle(lastX + 12, lastY + 4, "🐧");
 
           function stepVanish(vNow) {
             const vp = Math.min((vNow - vanishStart) / vanishDurationMs, 1);

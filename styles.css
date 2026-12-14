@@ -518,6 +518,12 @@ body {
   display: block;
   user-select: none;
   filter: drop-shadow(0 4px 8px rgba(31, 36, 33, 0.12));
+  transform-origin: center bottom;
+  animation: mascotPyopyo 1.9s ease-in-out infinite;
+}
+
+.mascot-btn.is-gone .mascot-img {
+  animation: none;
 }
 
 .mascot-flyer {
@@ -540,6 +546,30 @@ body {
   user-select: none;
   font-size: 16px;
   animation: mascotSparkleFade 0.55s ease-out forwards;
+}
+
+@keyframes mascotPyopyo {
+  0% {
+    transform: translateY(0) scale(1.04, 0.96) rotate(0deg);
+  }
+  18% {
+    transform: translateY(-9px) scale(0.96, 1.05) rotate(-3.5deg);
+  }
+  34% {
+    transform: translateY(-4px) scale(1, 1) rotate(1deg);
+  }
+  50% {
+    transform: translateY(0) scale(1.04, 0.96) rotate(0deg);
+  }
+  68% {
+    transform: translateY(-8px) scale(0.97, 1.04) rotate(3.5deg);
+  }
+  84% {
+    transform: translateY(-3px) scale(1, 1) rotate(-1deg);
+  }
+  100% {
+    transform: translateY(0) scale(1.04, 0.96) rotate(0deg);
+  }
 }
 
 @keyframes mascotTapBump {
