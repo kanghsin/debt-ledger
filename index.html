@@ -34,6 +34,9 @@
         <button type="button" class="btn btn-ghost" id="btnSettings" title="自訂稱呼與設定">
           ⚙️ 設定稱呼
         </button>
+        <button type="button" class="btn btn-line" id="btnLineRemind" title="建立提醒並直接傳送到 LINE">
+          💬 LINE 提醒
+        </button>
         <button type="button" class="btn btn-secondary" id="btnCopySummary" title="複製明細傳給對方對帳">
           📋 複製對帳單
         </button>
@@ -66,9 +69,14 @@
         </div>
         <div class="net-card-right">
           <div class="net-amount" id="netAmount">NT$ 0</div>
-          <button type="button" class="btn btn-settle hidden" id="btnSettleAll">
-            ✓ 一鍵全部結清
-          </button>
+          <div class="net-card-actions">
+            <button type="button" class="btn btn-settle hidden" id="btnNetLineRemind">
+              💬 傳 LINE 提醒
+            </button>
+            <button type="button" class="btn btn-settle hidden" id="btnSettleAll">
+              ✓ 一鍵全部結清
+            </button>
+          </div>
         </div>
       </div>
 
@@ -400,6 +408,49 @@
           </div>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- LINE Reminder Modal -->
+  <div class="modal-backdrop hidden" id="lineRemindModal" role="dialog" aria-modal="true" aria-labelledby="lineRemindTitle">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-header">
+        <h3 id="lineRemindTitle">💬 傳送 LINE 提醒</h3>
+        <button type="button" class="icon-btn" id="btnCloseLineRemind" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label">選擇提醒語氣</label>
+          <div class="category-chips" id="lineToneChips">
+            <button type="button" class="chip active" data-tone="gentle">😊 溫柔提醒</button>
+            <button type="button" class="chip" data-tone="formal">📋 完整對帳單</button>
+            <button type="button" class="chip" data-tone="playful">📣 輕鬆小提醒</button>
+          </div>
+        </div>
+
+        <label class="inline-check">
+          <input type="checkbox" id="chkIncludeLedgerUrl" checked />
+          <span>在訊息結尾附上「欠款記帳本」網頁連結</span>
+        </label>
+
+        <div class="form-group">
+          <label class="form-label" for="lineMessagePreview">訊息內容（可直接修改）</label>
+          <textarea
+            id="lineMessagePreview"
+            class="form-input line-textarea"
+            rows="8"
+            placeholder="提醒訊息內容..."
+          ></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="btnCopyLineMsg">📋 複製訊息</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-ghost" id="btnCancelLineRemind">取消</button>
+            <button type="button" class="btn btn-line-solid" id="btnSendToLine">💬 直接傳送到 LINE</button>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 

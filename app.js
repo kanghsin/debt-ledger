@@ -34,6 +34,7 @@
     netHeadline: document.getElementById("netHeadline"),
     netSubtext: document.getElementById("netSubtext"),
     netAmount: document.getElementById("netAmount"),
+    btnNetLineRemind: document.getElementById("btnNetLineRemind"),
     btnSettleAll: document.getElementById("btnSettleAll"),
 
     labelSisterOwesMe: document.getElementById("labelSisterOwesMe"),
@@ -74,6 +75,7 @@
     emptyTitle: document.getElementById("emptyTitle"),
     emptyDesc: document.getElementById("emptyDesc"),
 
+    btnLineRemind: document.getElementById("btnLineRemind"),
     btnCopySummary: document.getElementById("btnCopySummary"),
     btnShareLink: document.getElementById("btnShareLink"),
     btnExportCsv: document.getElementById("btnExportCsv"),
@@ -120,6 +122,16 @@
     inputUnlockPasscode: document.getElementById("inputUnlockPasscode"),
     passcodeError: document.getElementById("passcodeError"),
     btnUnlockSubmit: document.getElementById("btnUnlockSubmit"),
+
+    lineRemindModal: document.getElementById("lineRemindModal"),
+    lineRemindTitle: document.getElementById("lineRemindTitle"),
+    btnCloseLineRemind: document.getElementById("btnCloseLineRemind"),
+    btnCancelLineRemind: document.getElementById("btnCancelLineRemind"),
+    lineToneChips: document.getElementById("lineToneChips"),
+    chkIncludeLedgerUrl: document.getElementById("chkIncludeLedgerUrl"),
+    lineMessagePreview: document.getElementById("lineMessagePreview"),
+    btnCopyLineMsg: document.getElementById("btnCopyLineMsg"),
+    btnSendToLine: document.getElementById("btnSendToLine"),
 
     toastContainer: document.getElementById("toastContainer"),
   };
@@ -369,8 +381,10 @@
 
     if (stats.unpaidCount > 0) {
       els.btnSettleAll.classList.remove("hidden");
+      if (els.btnNetLineRemind) els.btnNetLineRemind.classList.remove("hidden");
     } else {
       els.btnSettleAll.classList.add("hidden");
+      if (els.btnNetLineRemind) els.btnNetLineRemind.classList.add("hidden");
     }
   }
 
@@ -468,6 +482,7 @@
         <div class="record-right">
           <div class="record-amount ${dirClass}">${escapeHtml(formatMoney(r.amount))}</div>
           <div class="record-actions">
+            ${!r.paid ? `<button type="button" class="icon-btn btn-line-item" title="傳送這筆的 LINE 提醒">💬</button>` : ""}
             <button type="button" class="icon-btn btn-edit" title="編輯">✏️</button>
             <button type="button" class="icon-btn danger btn-delete" title="刪除">🗑️</button>
           </div>
@@ -627,6 +642,11 @@
     const li = e.target.closest(".record-item");
     if (!li) return;
     const id = li.dataset.id;
+
+    if (e.target.closest(".btn-line-item")) {
+      openLineRemindModal(id);
+      return;
+    }
 
     if (e.target.closest(".btn-edit")) {
       startEdit(id);
@@ -1364,11 +1384,201 @@
     }
   });
 
+  // LINE Reminder Modal & Direct Share
+  let lineRemindTone = "gentle"; // 'gentle' | 'formal' | 'playful'
+  let lineRemindTargetId = null; // null = full summary, string = specific record id
+
+  function getCleanLedgerUrl() {
+    return window.location.href.split("#")[0].split("?")[0];
+  }
+
+  function buildLineReminderText() {
+    const includeUrl = els.chkIncludeLedgerUrl.checked;
+    const ledgerUrl = getCleanLedgerUrl();
+    const lines = [];
+
+    if (lineRemindTargetId) {
+      const rec = records.find((r) => r.id === lineRemindTargetId);
+      if (rec) {
+        const whoOwes = rec.direction === "sister_owes_me" ? settings.sisterName : settings.myName;
+        const whoOwed = rec.direction === "sister_owes_me" ? settings.myName : settings.sisterName;
+        const amtText = formatMoney(rec.amount);
+        const notePart = rec.note ? `\n📝 備註：${rec.note}` : "";
+
+        if (lineRemindTone === "formal") {
+          lines.push(
+            `📒 單筆欠款明細提醒`,
+            `・方向：${whoOwes} 欠 ${whoOwed}`,
+            `・日期：${rec.date}`,
+            `・項目：${rec.item}`,
+            `・金額：${amtText}${notePart}`
+          );
+        } else if (lineRemindTone === "playful") {
+          lines.push(
+            `📣 叮咚～小帳本溫馨播報！`,
+            `${rec.date} 的「${rec.item}」（${amtText}，${whoOwes} 欠 ${whoOwed}）還在等歸還喔～有空再轉帳就好 💸✨${notePart}`
+          );
+        } else {
+          lines.push(
+            `哈囉～小提醒一下 😊`,
+            `${rec.date} 有一筆「${rec.item}」${amtText}（${whoOwes} 欠 ${whoOwed}）尚未歸還，有空再方便處理就好喔！${notePart}`
+          );
+        }
+
+        if (includeUrl) {
+          lines.push("", `🔗 欠款記帳本：${ledgerUrl}`);
+        }
+        return lines.join("\n");
+      }
+    }
+
+    const stats = computeStats();
+    const unpaid = records
+      .filter((r) => !r.paid)
+      .sort((a, b) => (a.date < b.date ? 1 : -1));
+
+    let netText = "目前兩清，互不相欠 ✨";
+    let debtor = "";
+    let creditor = "";
+    let netAbs = 0;
+
+    if (stats.net > 0) {
+      debtor = settings.sisterName;
+      creditor = settings.myName;
+      netAbs = stats.net;
+      netText = `${debtor} 淨欠 ${creditor} ${formatMoney(netAbs)}`;
+    } else if (stats.net < 0) {
+      debtor = settings.myName;
+      creditor = settings.sisterName;
+      netAbs = Math.abs(stats.net);
+      netText = `${debtor} 淨欠 ${creditor} ${formatMoney(netAbs)}`;
+    }
+
+    if (lineRemindTone === "formal") {
+      lines.push(
+        `📒 ${settings.myName} 與 ${settings.sisterName} 欠款對帳單（${getTodayString()}）`,
+        `【結算結果】${netText}`,
+        `・${settings.sisterName} 欠 ${settings.myName}（未還）：${formatMoney(stats.sisterOwes)}（${stats.sisterCount} 筆）`,
+        `・${settings.myName} 欠 ${settings.sisterName}（未還）：${formatMoney(stats.meOwes)}（${stats.meCount} 筆）`
+      );
+    } else if (lineRemindTone === "playful") {
+      if (netAbs > 0) {
+        lines.push(
+          `📣 叮咚～欠款記帳本溫馨播報！`,
+          `目前結算結果：${debtor} 還需要給 ${creditor} ${formatMoney(netAbs)} 就能兩清囉 💰✨`,
+          `有空再轉帳就好，還完我幫你打勾 ✔️`
+        );
+      } else {
+        lines.push(`🎉 叮咚～欠款記帳本播報：目前兩人已經兩清、互不相欠囉！✨`);
+      }
+    } else {
+      if (netAbs > 0) {
+        lines.push(
+          `哈囉～跟你對一下最近的帳本 😊`,
+          `目前互相抵銷結算後，${debtor} 淨欠 ${creditor} ${formatMoney(netAbs)}，有空方便的時候再還就好喔！`
+        );
+      } else {
+        lines.push(`哈囉～跟你確認一下帳本，目前我們兩清、互不相欠喔 ✨`);
+      }
+    }
+
+    if (unpaid.length > 0) {
+      const maxItems = 15;
+      lines.push("", `— 未歸還明細（共 ${unpaid.length} 筆）—`);
+      unpaid.slice(0, maxItems).forEach((r, i) => {
+        const note = r.note ? `（${r.note}）` : "";
+        lines.push(`${i + 1}. [${directionLabel(r.direction)}] ${r.date} ${r.item} ${formatMoney(r.amount)}${note}`);
+      });
+      if (unpaid.length > maxItems) {
+        lines.push(`…還有 ${unpaid.length - maxItems} 筆，請點下方帳本連結查看完整明細`);
+      }
+    }
+
+    if (includeUrl) {
+      lines.push("", `🔗 欠款記帳本：${ledgerUrl}`);
+    }
+
+    return lines.join("\n");
+  }
+
+  function refreshLinePreview() {
+    els.lineMessagePreview.value = buildLineReminderText();
+  }
+
+  function openLineRemindModal(recordId = null) {
+    lineRemindTargetId = recordId;
+    if (recordId) {
+      const rec = records.find((r) => r.id === recordId);
+      els.lineRemindTitle.textContent = rec ? `💬 LINE 單筆提醒：${rec.item}` : "💬 傳送 LINE 提醒";
+    } else {
+      els.lineRemindTitle.textContent = "💬 傳送 LINE 提醒";
+    }
+    els.lineToneChips.querySelectorAll(".chip").forEach((chip) => {
+      chip.classList.toggle("active", chip.dataset.tone === lineRemindTone);
+    });
+    refreshLinePreview();
+    els.lineRemindModal.classList.remove("hidden");
+  }
+
+  function closeLineRemindModal() {
+    els.lineRemindModal.classList.add("hidden");
+  }
+
+  els.btnLineRemind.addEventListener("click", () => openLineRemindModal(null));
+  if (els.btnNetLineRemind) {
+    els.btnNetLineRemind.addEventListener("click", () => openLineRemindModal(null));
+  }
+  els.btnCloseLineRemind.addEventListener("click", closeLineRemindModal);
+  els.btnCancelLineRemind.addEventListener("click", closeLineRemindModal);
+  els.lineRemindModal.addEventListener("click", (e) => {
+    if (e.target === els.lineRemindModal) closeLineRemindModal();
+  });
+
+  els.lineToneChips.addEventListener("click", (e) => {
+    const chip = e.target.closest(".chip");
+    if (!chip) return;
+    lineRemindTone = chip.dataset.tone;
+    els.lineToneChips.querySelectorAll(".chip").forEach((c) => {
+      c.classList.toggle("active", c === chip);
+    });
+    refreshLinePreview();
+  });
+
+  els.chkIncludeLedgerUrl.addEventListener("change", refreshLinePreview);
+
+  els.btnCopyLineMsg.addEventListener("click", async () => {
+    const text = els.lineMessagePreview.value.trim();
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast("已複製 LINE 提醒訊息！");
+    } catch {
+      els.lineMessagePreview.select();
+      showToast("請手動複製選取的訊息");
+    }
+  });
+
+  els.btnSendToLine.addEventListener("click", () => {
+    const text = els.lineMessagePreview.value.trim();
+    if (!text) {
+      showToast("請輸入要傳送的提醒訊息");
+      return;
+    }
+    const shareUrl = `https://line.me/R/share?text=${encodeURIComponent(text)}`;
+    const opened = window.open(shareUrl, "_blank", "noopener,noreferrer");
+    if (!opened) {
+      window.location.href = shareUrl;
+    }
+    closeLineRemindModal();
+    showToast("已開啟 LINE，選擇對方聊天室即可傳送！");
+  });
+
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       closeSettingsModal();
       closeCloudModal();
       closePasscodeModal();
+      closeLineRemindModal();
     }
   });
 

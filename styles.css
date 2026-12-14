@@ -163,6 +163,35 @@ body {
   background: #fdeeee;
 }
 
+.btn-line {
+  background: #eaf9f0;
+  color: #059640;
+  border-color: #b7ebd0;
+  box-shadow: var(--shadow-sm);
+}
+
+.btn-line:hover {
+  background: #dbf5e6;
+  border-color: #8ee0b5;
+}
+
+.btn-line-solid {
+  background: #06c755;
+  color: #ffffff;
+}
+
+.btn-line-solid:hover {
+  background: #05b04b;
+}
+
+.net-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 .btn-settle {
   background: rgba(255, 255, 255, 0.2);
   color: #ffffff;
@@ -988,6 +1017,30 @@ body {
   font-size: 0.82rem;
   color: var(--danger);
   font-weight: 600;
+}
+
+.inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.inline-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: #06c755;
+  cursor: pointer;
+}
+
+.line-textarea {
+  resize: vertical;
+  min-height: 150px;
+  line-height: 1.6;
+  font-size: 0.9rem;
 }
 
 .cloud-form {
