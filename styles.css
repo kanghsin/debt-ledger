@@ -519,7 +519,7 @@ body {
   user-select: none;
   filter: drop-shadow(0 4px 8px rgba(31, 36, 33, 0.12));
   transform-origin: center bottom;
-  animation: mascotPyopyo 1.45s ease-in-out infinite;
+  animation: mascotPyopyo 3.2s ease-in-out infinite;
 }
 
 .mascot-btn.is-gone .mascot-img {
@@ -549,26 +549,11 @@ body {
 }
 
 @keyframes mascotPyopyo {
-  0% {
-    transform: translateY(0) scale(1.06, 0.94) rotate(0deg);
-  }
-  20% {
-    transform: translateY(-13px) scale(0.94, 1.07) rotate(-4.5deg);
-  }
-  36% {
-    transform: translateY(-6px) scale(1, 1) rotate(1.5deg);
+  0%, 100% {
+    transform: translateY(0) scale(1.02, 0.98) rotate(-1.5deg);
   }
   50% {
-    transform: translateY(0) scale(1.06, 0.94) rotate(0deg);
-  }
-  70% {
-    transform: translateY(-12px) scale(0.95, 1.06) rotate(4.5deg);
-  }
-  86% {
-    transform: translateY(-5px) scale(1, 1) rotate(-1.5deg);
-  }
-  100% {
-    transform: translateY(0) scale(1.06, 0.94) rotate(0deg);
+    transform: translateY(-10px) scale(0.99, 1.02) rotate(2deg);
   }
 }
 
