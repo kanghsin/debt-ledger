@@ -1658,7 +1658,7 @@
         const x = startCenterX + (orbitX - startCenterX) * smoothBlend;
         const y = startCenterY + (orbitY - startCenterY) * smoothBlend;
 
-        const scale = 0.85 + 0.2 * smoothBlend;
+        const scale = 0.85 + 0.15 * smoothBlend + 1.8 * p; // grows from ~1x up to 2.8x across 5 laps
         const spinTilt = Math.sin(p * Math.PI * 20) * 18 + p * 360 * 2;
         flyer.style.transform = `translate3d(${x - flyWidth / 2}px, ${y - flyHeight / 2}px, 0) scale(${scale}) rotate(${spinTilt}deg)`;
 
@@ -1681,8 +1681,8 @@
 
           function stepVanish(vNow) {
             const vp = Math.min((vNow - vanishStart) / vanishDurationMs, 1);
-            const vScale = Math.max(0, 1.12 * (1 - vp));
-            const vRot = vp * 220;
+            const vScale = Math.max(0, 2.8 * (1 - vp));
+            const vRot = 720 + vp * 220;
             flyer.style.opacity = String(1 - vp);
             flyer.style.transform = `translate3d(${lastX - flyWidth / 2}px, ${lastY - flyHeight / 2}px, 0) scale(${vScale}) rotate(${vRot}deg)`;
 
