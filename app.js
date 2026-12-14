@@ -1,0 +1,878 @@
+(() => {
+  const STORAGE_KEY = "sibling_ledger_records_v1";
+  const SETTINGS_KEY = "sibling_ledger_settings_v1";
+
+  const DEFAULT_SETTINGS = {
+    myName: "我",
+    sisterName: "妹妹",
+    currency: "NT$",
+  };
+
+  let records = [];
+  let settings = { ...DEFAULT_SETTINGS };
+  let filterStatus = "unpaid"; // 'unpaid' | 'all' | 'paid'
+  let filterDirection = "all"; // 'all' | 'sister_owes_me' | 'me_owes_sister'
+  let searchQuery = "";
+  let pendingSharedPayload = null;
+  let lastDeletedRecord = null;
+
+  // DOM References
+  const els = {
+    netCard: document.getElementById("netCard"),
+    netBadge: document.getElementById("netBadge"),
+    netHeadline: document.getElementById("netHeadline"),
+    netSubtext: document.getElementById("netSubtext"),
+    netAmount: document.getElementById("netAmount"),
+    btnSettleAll: document.getElementById("btnSettleAll"),
+
+    labelSisterOwesMe: document.getElementById("labelSisterOwesMe"),
+    labelMeOwesSister: document.getElementById("labelMeOwesSister"),
+    statSisterOwes: document.getElementById("statSisterOwes"),
+    statSisterCount: document.getElementById("statSisterCount"),
+    statMeOwes: document.getElementById("statMeOwes"),
+    statMeCount: document.getElementById("statMeCount"),
+    statSettled: document.getElementById("statSettled"),
+    statSettledCount: document.getElementById("statSettledCount"),
+
+    formTitle: document.getElementById("formTitle"),
+    debtForm: document.getElementById("debtForm"),
+    editingId: document.getElementById("editingId"),
+    optSisterOwesMe: document.getElementById("optSisterOwesMe"),
+    optMeOwesSister: document.getElementById("optMeOwesSister"),
+    labelAmountCurrency: document.getElementById("labelAmountCurrency"),
+    inputAmount: document.getElementById("inputAmount"),
+    inputDate: document.getElementById("inputDate"),
+    inputItem: document.getElementById("inputItem"),
+    inputCategory: document.getElementById("inputCategory"),
+    inputNote: document.getElementById("inputNote"),
+    categoryChips: document.getElementById("categoryChips"),
+    btnSubmit: document.getElementById("btnSubmit"),
+    btnCancelEdit: document.getElementById("btnCancelEdit"),
+
+    listCountText: document.getElementById("listCountText"),
+    filterTabs: document.querySelectorAll(".filter-tab"),
+    filterDirection: document.getElementById("filterDirection"),
+    filterOptSisterOwes: document.getElementById("filterOptSisterOwes"),
+    filterOptMeOwes: document.getElementById("filterOptMeOwes"),
+    searchInput: document.getElementById("searchInput"),
+    filteredSummary: document.getElementById("filteredSummary"),
+    recordsList: document.getElementById("recordsList"),
+    emptyState: document.getElementById("emptyState"),
+    emptyTitle: document.getElementById("emptyTitle"),
+    emptyDesc: document.getElementById("emptyDesc"),
+
+    btnCopySummary: document.getElementById("btnCopySummary"),
+    btnShareLink: document.getElementById("btnShareLink"),
+    btnExportCsv: document.getElementById("btnExportCsv"),
+    btnExportJson: document.getElementById("btnExportJson"),
+    inputImportJson: document.getElementById("inputImportJson"),
+
+    shareBanner: document.getElementById("shareBanner"),
+    shareBannerInfo: document.getElementById("shareBannerInfo"),
+    btnImportShared: document.getElementById("btnImportShared"),
+    btnMergeShared: document.getElementById("btnMergeShared"),
+    btnDismissShared: document.getElementById("btnDismissShared"),
+
+    btnSettings: document.getElementById("btnSettings"),
+    settingsModal: document.getElementById("settingsModal"),
+    btnCloseSettings: document.getElementById("btnCloseSettings"),
+    btnCancelSettings: document.getElementById("btnCancelSettings"),
+    settingsForm: document.getElementById("settingsForm"),
+    inputMyName: document.getElementById("inputMyName"),
+    inputSisterName: document.getElementById("inputSisterName"),
+    inputCurrency: document.getElementById("inputCurrency"),
+    btnClearPaid: document.getElementById("btnClearPaid"),
+
+    toastContainer: document.getElementById("toastContainer"),
+  };
+
+  // Utilities
+  function getTodayString() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, "0");
+    const d = String(now.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  function generateId() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+      return window.crypto.randomUUID();
+    }
+    return `rec_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  function formatMoney(amount) {
+    const num = Number(amount) || 0;
+    const formatted = Number.isInteger(num)
+      ? num.toLocaleString("zh-TW")
+      : num.toLocaleString("zh-TW", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    return `${settings.currency} ${formatted}`;
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function directionLabel(dir) {
+    if (dir === "sister_owes_me") {
+      return `${settings.sisterName}欠${settings.myName}`;
+    }
+    return `${settings.myName}欠${settings.sisterName}`;
+  }
+
+  // Persistence
+  function loadState() {
+    try {
+      const savedRecords = localStorage.getItem(STORAGE_KEY);
+      if (savedRecords) {
+        const parsed = JSON.parse(savedRecords);
+        if (Array.isArray(parsed)) {
+          records = parsed.filter((r) => r && typeof r.id === "string" && Number(r.amount) > 0);
+        }
+      }
+    } catch {
+      records = [];
+    }
+
+    try {
+      const savedSettings = localStorage.getItem(SETTINGS_KEY);
+      if (savedSettings) {
+        const parsed = JSON.parse(savedSettings);
+        settings = {
+          myName: (parsed.myName || DEFAULT_SETTINGS.myName).trim() || DEFAULT_SETTINGS.myName,
+          sisterName: (parsed.sisterName || DEFAULT_SETTINGS.sisterName).trim() || DEFAULT_SETTINGS.sisterName,
+          currency: (parsed.currency || DEFAULT_SETTINGS.currency).trim() || DEFAULT_SETTINGS.currency,
+        };
+      }
+    } catch {
+      settings = { ...DEFAULT_SETTINGS };
+    }
+  }
+
+  function saveRecords() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+  }
+
+  function saveSettings() {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  }
+
+  // Toast
+  function showToast(message, options = {}) {
+    const toast = document.createElement("div");
+    toast.className = "toast";
+
+    const span = document.createElement("span");
+    span.textContent = message;
+    toast.appendChild(span);
+
+    if (options.undoCallback) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "toast-undo";
+      btn.textContent = "復原";
+      btn.addEventListener("click", () => {
+        options.undoCallback();
+        toast.remove();
+      });
+      toast.appendChild(btn);
+    }
+
+    els.toastContainer.appendChild(toast);
+    const duration = options.duration || (options.undoCallback ? 5000 : 2800);
+    setTimeout(() => {
+      toast.remove();
+    }, duration);
+  }
+
+  // Calculations
+  function computeStats() {
+    let sisterOwes = 0;
+    let sisterCount = 0;
+    let meOwes = 0;
+    let meCount = 0;
+    let settledTotal = 0;
+    let settledCount = 0;
+
+    for (const r of records) {
+      const amt = Number(r.amount) || 0;
+      if (r.paid) {
+        settledTotal += amt;
+        settledCount += 1;
+      } else if (r.direction === "sister_owes_me") {
+        sisterOwes += amt;
+        sisterCount += 1;
+      } else {
+        meOwes += amt;
+        meCount += 1;
+      }
+    }
+
+    const round2 = (n) => Math.round(n * 100) / 100;
+    sisterOwes = round2(sisterOwes);
+    meOwes = round2(meOwes);
+    settledTotal = round2(settledTotal);
+    const net = round2(sisterOwes - meOwes); // > 0 means sister owes me net; < 0 means I owe sister net
+    return {
+      sisterOwes,
+      sisterCount,
+      meOwes,
+      meCount,
+      settledTotal,
+      settledCount,
+      net,
+      unpaidCount: sisterCount + meCount,
+    };
+  }
+
+  // Render Labels from Settings
+  function renderDynamicLabels() {
+    const sOwesM = `${settings.sisterName}欠${settings.myName}`;
+    const mOwesS = `${settings.myName}欠${settings.sisterName}`;
+
+    els.labelSisterOwesMe.textContent = `${sOwesM}（未歸還）`;
+    els.labelMeOwesSister.textContent = `${mOwesS}（未歸還）`;
+    els.optSisterOwesMe.textContent = sOwesM;
+    els.optMeOwesSister.textContent = mOwesS;
+    els.filterOptSisterOwes.textContent = `只看${sOwesM}`;
+    els.filterOptMeOwes.textContent = `只看${mOwesS}`;
+    if (els.labelAmountCurrency) {
+      els.labelAmountCurrency.textContent = settings.currency;
+    }
+  }
+
+  // Render Dashboard
+  function renderSummary() {
+    const stats = computeStats();
+
+    els.statSisterOwes.textContent = formatMoney(stats.sisterOwes);
+    els.statSisterCount.textContent = `${stats.sisterCount} 筆未歸還`;
+
+    els.statMeOwes.textContent = formatMoney(stats.meOwes);
+    els.statMeCount.textContent = `${stats.meCount} 筆未歸還`;
+
+    els.statSettled.textContent = formatMoney(stats.settledTotal);
+    els.statSettledCount.textContent = `${stats.settledCount} 筆已歸還`;
+
+    els.netCard.classList.remove("state-incoming", "state-outgoing", "state-even");
+
+    if (stats.net > 0) {
+      els.netCard.classList.add("state-incoming");
+      els.netBadge.textContent = "互相抵銷後結算";
+      els.netHeadline.textContent = `${settings.sisterName}淨欠${settings.myName}`;
+      els.netAmount.textContent = formatMoney(stats.net);
+      els.netSubtext.textContent = `${settings.sisterName}總共還你 ${formatMoney(stats.net)} 就兩清了`;
+    } else if (stats.net < 0) {
+      els.netCard.classList.add("state-outgoing");
+      els.netBadge.textContent = "互相抵銷後結算";
+      els.netHeadline.textContent = `${settings.myName}淨欠${settings.sisterName}`;
+      els.netAmount.textContent = formatMoney(Math.abs(stats.net));
+      els.netSubtext.textContent = `${settings.myName}總共還${settings.sisterName} ${formatMoney(Math.abs(stats.net))} 就兩清了`;
+    } else {
+      els.netCard.classList.add("state-even");
+      els.netBadge.textContent = "目前結算";
+      els.netHeadline.textContent = "目前兩清！互不相欠 ✨";
+      els.netAmount.textContent = formatMoney(0);
+      els.netSubtext.textContent =
+        stats.unpaidCount > 0
+          ? "雙方未歸還金額剛好互相抵銷，可以一鍵結清！"
+          : "所有未歸還項目會自動互相抵銷計算";
+    }
+
+    if (stats.unpaidCount > 0) {
+      els.btnSettleAll.classList.remove("hidden");
+    } else {
+      els.btnSettleAll.classList.add("hidden");
+    }
+  }
+
+  // Render Records List
+  function getFilteredRecords() {
+    const q = searchQuery.trim().toLowerCase();
+    return records
+      .filter((r) => {
+        if (filterStatus === "unpaid" && r.paid) return false;
+        if (filterStatus === "paid" && !r.paid) return false;
+        if (filterDirection !== "all" && r.direction !== filterDirection) return false;
+        if (q) {
+          const hay = `${r.item} ${r.category || ""} ${r.note || ""}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        // Unpaid first when viewing 'all', then by date descending, then createdAt descending
+        if (filterStatus === "all" && a.paid !== b.paid) {
+          return a.paid ? 1 : -1;
+        }
+        if (a.date !== b.date) {
+          return a.date < b.date ? 1 : -1;
+        }
+        return (b.createdAt || 0) - (a.createdAt || 0);
+      });
+  }
+
+  function renderRecords() {
+    const list = getFilteredRecords();
+    const totalCount = records.length;
+    els.listCountText.textContent = `顯示 ${list.length} 筆（共 ${totalCount} 筆紀錄）`;
+
+    if (list.length > 0 && (searchQuery.trim() || filterDirection !== "all")) {
+      const sum = list.reduce((acc, r) => acc + (Number(r.amount) || 0), 0);
+      els.filteredSummary.classList.remove("hidden");
+      els.filteredSummary.innerHTML = `
+        <span>目前篩選條件共 <strong>${list.length}</strong> 筆</span>
+        <span>合計金額：<strong>${escapeHtml(formatMoney(sum))}</strong></span>
+      `;
+    } else {
+      els.filteredSummary.classList.add("hidden");
+    }
+
+    els.recordsList.innerHTML = "";
+
+    if (list.length === 0) {
+      els.emptyState.classList.remove("hidden");
+      if (records.length === 0) {
+        els.emptyTitle.textContent = "還沒有任何記帳紀錄";
+        els.emptyDesc.textContent = "在左側填寫金額與項目，就能開始記錄你們互相代墊的帳目！";
+      } else if (filterStatus === "unpaid" && !searchQuery.trim() && filterDirection === "all") {
+        els.emptyTitle.textContent = "太棒了！目前沒有未歸還的項目";
+        els.emptyDesc.textContent = "可以切換到「已歸還」或「全部」查看歷史紀錄。";
+      } else {
+        els.emptyTitle.textContent = "找不到符合條件的紀錄";
+        els.emptyDesc.textContent = "試著調整篩選條件或搜尋關鍵字。";
+      }
+      return;
+    }
+
+    els.emptyState.classList.add("hidden");
+
+    const fragment = document.createDocumentFragment();
+    for (const r of list) {
+      const li = document.createElement("li");
+      li.className = `record-item${r.paid ? " is-paid" : ""}`;
+      li.dataset.id = r.id;
+
+      const isIncoming = r.direction === "sister_owes_me";
+      const dirClass = isIncoming ? "incoming" : "outgoing";
+      const paidInfo = r.paid
+        ? `<span class="paid-badge">✓ 已於 ${escapeHtml(r.paidAt || r.date)} 歸還</span>`
+        : "";
+      const noteInfo = r.note ? `<span class="record-note">備註：${escapeHtml(r.note)}</span>` : "";
+
+      li.innerHTML = `
+        <label class="check-wrapper" title="${r.paid ? "取消已歸還" : "勾選已歸還"}">
+          <input type="checkbox" class="toggle-paid" ${r.paid ? "checked" : ""} aria-label="標記 ${escapeHtml(r.item)} 為已歸還" />
+          <span class="checkmark" aria-hidden="true">✓</span>
+        </label>
+        <div class="record-main">
+          <div class="record-top">
+            <span class="dir-pill ${dirClass}">${escapeHtml(directionLabel(r.direction))}</span>
+            ${r.category ? `<span class="cat-pill">${escapeHtml(r.category)}</span>` : ""}
+            <span class="record-title">${escapeHtml(r.item)}</span>
+          </div>
+          <div class="record-meta">
+            <span>📅 ${escapeHtml(r.date)}</span>
+            ${paidInfo}
+            ${noteInfo}
+          </div>
+        </div>
+        <div class="record-right">
+          <div class="record-amount ${dirClass}">${escapeHtml(formatMoney(r.amount))}</div>
+          <div class="record-actions">
+            <button type="button" class="icon-btn btn-edit" title="編輯">✏️</button>
+            <button type="button" class="icon-btn danger btn-delete" title="刪除">🗑️</button>
+          </div>
+        </div>
+      `;
+
+      fragment.appendChild(li);
+    }
+
+    els.recordsList.appendChild(fragment);
+  }
+
+  function renderAll() {
+    renderDynamicLabels();
+    renderSummary();
+    renderRecords();
+  }
+
+  // Form Helpers
+  function setCategoryChip(category) {
+    els.inputCategory.value = category;
+    els.categoryChips.querySelectorAll(".chip").forEach((chip) => {
+      chip.classList.toggle("active", chip.dataset.category === category);
+    });
+  }
+
+  function resetForm() {
+    els.editingId.value = "";
+    els.formTitle.textContent = "新增一筆紀錄";
+    els.btnSubmit.textContent = "＋ 新增欠款紀錄";
+    els.btnCancelEdit.classList.add("hidden");
+    els.inputAmount.value = "";
+    els.inputItem.value = "";
+    els.inputNote.value = "";
+    els.inputDate.value = getTodayString();
+    setCategoryChip("餐飲");
+  }
+
+  function startEdit(id) {
+    const rec = records.find((r) => r.id === id);
+    if (!rec) return;
+
+    els.editingId.value = rec.id;
+    els.formTitle.textContent = "編輯欠款紀錄";
+    els.btnSubmit.textContent = "✓ 儲存變更";
+    els.btnCancelEdit.classList.remove("hidden");
+
+    const dirRadio = els.debtForm.querySelector(`input[name="direction"][value="${rec.direction}"]`);
+    if (dirRadio) dirRadio.checked = true;
+
+    els.inputAmount.value = rec.amount;
+    els.inputDate.value = rec.date || getTodayString();
+    els.inputItem.value = rec.item;
+    els.inputNote.value = rec.note || "";
+    setCategoryChip(rec.category || "其他");
+
+    els.inputItem.focus();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  // Event Handlers
+  els.categoryChips.addEventListener("click", (e) => {
+    const chip = e.target.closest(".chip");
+    if (!chip) return;
+    setCategoryChip(chip.dataset.category);
+  });
+
+  els.btnCancelEdit.addEventListener("click", () => {
+    resetForm();
+  });
+
+  els.debtForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+
+    const direction = els.debtForm.querySelector('input[name="direction"]:checked')?.value || "sister_owes_me";
+    const amount = parseFloat(els.inputAmount.value);
+    const date = els.inputDate.value || getTodayString();
+    const item = els.inputItem.value.trim();
+    const category = els.inputCategory.value || "其他";
+    const note = els.inputNote.value.trim();
+
+    if (!amount || amount <= 0) {
+      showToast("請輸入大於 0 的金額");
+      els.inputAmount.focus();
+      return;
+    }
+
+    if (!item) {
+      showToast("請輸入欠款項目名稱");
+      els.inputItem.focus();
+      return;
+    }
+
+    const editId = els.editingId.value;
+    if (editId) {
+      const idx = records.findIndex((r) => r.id === editId);
+      if (idx !== -1) {
+        records[idx] = {
+          ...records[idx],
+          direction,
+          amount,
+          date,
+          item,
+          category,
+          note,
+        };
+        saveRecords();
+        renderAll();
+        resetForm();
+        showToast("已更新紀錄");
+        return;
+      }
+    }
+
+    const newRecord = {
+      id: generateId(),
+      direction,
+      amount,
+      date,
+      item,
+      category,
+      note,
+      paid: false,
+      paidAt: null,
+      createdAt: Date.now(),
+    };
+
+    records.unshift(newRecord);
+    saveRecords();
+    renderAll();
+
+    // Keep direction & date convenient for rapid entry, clear amount/item/note
+    els.inputAmount.value = "";
+    els.inputItem.value = "";
+    els.inputNote.value = "";
+    els.inputAmount.focus();
+    showToast(`已新增：${item}（${formatMoney(amount)}）`);
+  });
+
+  // Record List Delegation (Check / Edit / Delete)
+  els.recordsList.addEventListener("change", (e) => {
+    if (!e.target.classList.contains("toggle-paid")) return;
+    const li = e.target.closest(".record-item");
+    if (!li) return;
+
+    const rec = records.find((r) => r.id === li.dataset.id);
+    if (!rec) return;
+
+    rec.paid = e.target.checked;
+    rec.paidAt = rec.paid ? getTodayString() : null;
+    saveRecords();
+    renderAll();
+    showToast(rec.paid ? `已勾選歸還：${rec.item}` : `已恢復為未歸還：${rec.item}`);
+  });
+
+  els.recordsList.addEventListener("click", (e) => {
+    const li = e.target.closest(".record-item");
+    if (!li) return;
+    const id = li.dataset.id;
+
+    if (e.target.closest(".btn-edit")) {
+      startEdit(id);
+      return;
+    }
+
+    if (e.target.closest(".btn-delete")) {
+      const idx = records.findIndex((r) => r.id === id);
+      if (idx === -1) return;
+
+      lastDeletedRecord = { record: records[idx], index: idx };
+      records.splice(idx, 1);
+      if (els.editingId.value === id) resetForm();
+      saveRecords();
+      renderAll();
+
+      showToast(`已刪除「${lastDeletedRecord.record.item}」`, {
+        undoCallback: () => {
+          if (!lastDeletedRecord) return;
+          records.splice(lastDeletedRecord.index, 0, lastDeletedRecord.record);
+          lastDeletedRecord = null;
+          saveRecords();
+          renderAll();
+          showToast("已復原刪除的紀錄");
+        },
+      });
+    }
+  });
+
+  // Filters
+  els.filterTabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      filterStatus = tab.dataset.status;
+      els.filterTabs.forEach((t) => t.classList.toggle("active", t === tab));
+      renderRecords();
+    });
+  });
+
+  els.filterDirection.addEventListener("change", () => {
+    filterDirection = els.filterDirection.value;
+    renderRecords();
+  });
+
+  els.searchInput.addEventListener("input", () => {
+    searchQuery = els.searchInput.value;
+    renderRecords();
+  });
+
+  // Settle All Unpaid
+  els.btnSettleAll.addEventListener("click", () => {
+    const unpaid = records.filter((r) => !r.paid);
+    if (unpaid.length === 0) return;
+
+    const stats = computeStats();
+    let msg = `確定要將目前 ${unpaid.length} 筆未歸還項目全部標記為「已歸還」嗎？`;
+    if (stats.net > 0) {
+      msg = `確認${settings.sisterName}已還清淨額 ${formatMoney(stats.net)}，並將所有 ${unpaid.length} 筆未歸還項目全部標記為「已歸還」嗎？`;
+    } else if (stats.net < 0) {
+      msg = `確認${settings.myName}已還清淨額 ${formatMoney(Math.abs(stats.net))}，並將所有 ${unpaid.length} 筆未歸還項目全部標記為「已歸還」嗎？`;
+    }
+
+    if (!confirm(msg)) return;
+
+    const today = getTodayString();
+    unpaid.forEach((r) => {
+      r.paid = true;
+      r.paidAt = today;
+    });
+    saveRecords();
+    renderAll();
+    showToast(`已將 ${unpaid.length} 筆項目全部結清！`);
+  });
+
+  // Copy Summary (LINE friendly)
+  els.btnCopySummary.addEventListener("click", async () => {
+    const stats = computeStats();
+    const unpaid = records
+      .filter((r) => !r.paid)
+      .sort((a, b) => (a.date < b.date ? 1 : -1));
+
+    let headline = "目前兩清，互不相欠 ✨";
+    if (stats.net > 0) {
+      headline = `${settings.sisterName}淨欠${settings.myName} ${formatMoney(stats.net)}`;
+    } else if (stats.net < 0) {
+      headline = `${settings.myName}淨欠${settings.sisterName} ${formatMoney(Math.abs(stats.net))}`;
+    }
+
+    const lines = [
+      `📒 ${settings.myName}與${settings.sisterName}欠款對帳單（${getTodayString()}）`,
+      `【結算結果】${headline}`,
+      `・${settings.sisterName}欠${settings.myName}（未還）：${formatMoney(stats.sisterOwes)}（${stats.sisterCount} 筆）`,
+      `・${settings.myName}欠${settings.sisterName}（未還）：${formatMoney(stats.meOwes)}（${stats.meCount} 筆）`,
+    ];
+
+    if (unpaid.length > 0) {
+      lines.push("", "— 未歸還明細 —");
+      unpaid.forEach((r, i) => {
+        const note = r.note ? `（${r.note}）` : "";
+        lines.push(`${i + 1}. [${directionLabel(r.direction)}] ${r.date} ${r.item} ${formatMoney(r.amount)}${note}`);
+      });
+    }
+
+    const text = lines.join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast("已複製對帳單，可直接貼到 LINE 給對方！");
+    } catch {
+      prompt("請複製以下對帳單內容：", text);
+    }
+  });
+
+  // Share Link via URL Hash (UTF-8 safe Base64)
+  function encodePayload(obj) {
+    const json = JSON.stringify(obj);
+    const bytes = new TextEncoder().encode(json);
+    let binary = "";
+    bytes.forEach((b) => {
+      binary += String.fromCharCode(b);
+    });
+    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  function decodePayload(str) {
+    const padded = str.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((str.length + 3) % 4);
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    const json = new TextDecoder().decode(bytes);
+    return JSON.parse(json);
+  }
+
+  els.btnShareLink.addEventListener("click", async () => {
+    const payload = { s: settings, r: records };
+    try {
+      const encoded = encodePayload(payload);
+      const baseUrl = window.location.href.split("#")[0];
+      const shareUrl = `${baseUrl}#data=${encoded}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+        showToast("已複製分享連結！傳給妹妹打開就能看到最新帳目");
+      } else {
+        prompt("請複製以下分享連結：", shareUrl);
+      }
+    } catch {
+      showToast("產生分享連結失敗");
+    }
+  });
+
+  function checkUrlHashForSharedData() {
+    const hash = window.location.hash;
+    if (!hash.startsWith("#data=")) return;
+    try {
+      const raw = hash.slice("#data=".length);
+      const decoded = decodePayload(raw);
+      if (decoded && Array.isArray(decoded.r)) {
+        pendingSharedPayload = decoded;
+        const unpaidCount = decoded.r.filter((item) => !item.paid).length;
+        els.shareBannerInfo.textContent = `包含 ${decoded.r.length} 筆紀錄（其中 ${unpaidCount} 筆未歸還）。`;
+        els.shareBanner.classList.remove("hidden");
+      }
+    } catch {
+      // Ignore malformed hash
+    }
+  }
+
+  function clearShareBanner() {
+    pendingSharedPayload = null;
+    els.shareBanner.classList.add("hidden");
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+  }
+
+  els.btnImportShared.addEventListener("click", () => {
+    if (!pendingSharedPayload) return;
+    records = pendingSharedPayload.r;
+    if (pendingSharedPayload.s) {
+      settings = { ...DEFAULT_SETTINGS, ...pendingSharedPayload.s };
+      saveSettings();
+    }
+    saveRecords();
+    renderAll();
+    clearShareBanner();
+    showToast("已匯入分享的帳本資料！");
+  });
+
+  els.btnMergeShared.addEventListener("click", () => {
+    if (!pendingSharedPayload) return;
+    const existingIds = new Set(records.map((r) => r.id));
+    let added = 0;
+    for (const item of pendingSharedPayload.r) {
+      if (item && item.id && !existingIds.has(item.id)) {
+        records.push(item);
+        added += 1;
+      }
+    }
+    saveRecords();
+    renderAll();
+    clearShareBanner();
+    showToast(`已合併新增 ${added} 筆紀錄！`);
+  });
+
+  els.btnDismissShared.addEventListener("click", () => {
+    clearShareBanner();
+  });
+
+  // Export CSV / JSON & Import JSON
+  function downloadFile(content, filename, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  els.btnExportCsv.addEventListener("click", () => {
+    if (records.length === 0) {
+      showToast("目前沒有紀錄可匯出");
+      return;
+    }
+    const headers = ["日期", "方向", "項目", "分類", "金額", "狀態", "歸還日期", "備註"];
+    const rows = records.map((r) => [
+      r.date,
+      directionLabel(r.direction),
+      r.item,
+      r.category || "",
+      r.amount,
+      r.paid ? "已歸還" : "未歸還",
+      r.paidAt || "",
+      r.note || "",
+    ]);
+
+    const csvEscape = (val) => `"${String(val).replace(/"/g, '""')}"`;
+    const csvContent =
+      "\uFEFF" +
+      [headers.map(csvEscape).join(","), ...rows.map((row) => row.map(csvEscape).join(","))].join("\r\n");
+
+    downloadFile(csvContent, `欠款紀錄_${getTodayString()}.csv`, "text/csv;charset=utf-8");
+    showToast("已匯出 CSV 檔案");
+  });
+
+  els.btnExportJson.addEventListener("click", () => {
+    const data = JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), settings, records }, null, 2);
+    downloadFile(data, `欠款備份_${getTodayString()}.json`, "application/json");
+    showToast("已下載 JSON 備份檔");
+  });
+
+  els.inputImportJson.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        const incomingRecords = Array.isArray(parsed) ? parsed : parsed.records;
+        if (!Array.isArray(incomingRecords)) {
+          throw new Error("Invalid format");
+        }
+        if (!confirm(`確定要從備份檔還原 ${incomingRecords.length} 筆紀錄嗎？這會覆蓋目前的帳本。`)) {
+          return;
+        }
+        records = incomingRecords;
+        if (parsed.settings) {
+          settings = { ...DEFAULT_SETTINGS, ...parsed.settings };
+          saveSettings();
+        }
+        saveRecords();
+        renderAll();
+        showToast(`成功還原 ${records.length} 筆紀錄！`);
+      } catch {
+        showToast("備份檔格式不正確，無法匯入");
+      } finally {
+        els.inputImportJson.value = "";
+      }
+    };
+    reader.readAsText(file);
+  });
+
+  // Settings Modal
+  function openSettingsModal() {
+    els.inputMyName.value = settings.myName;
+    els.inputSisterName.value = settings.sisterName;
+    els.inputCurrency.value = settings.currency;
+    els.settingsModal.classList.remove("hidden");
+  }
+
+  function closeSettingsModal() {
+    els.settingsModal.classList.add("hidden");
+  }
+
+  els.btnSettings.addEventListener("click", openSettingsModal);
+  els.btnCloseSettings.addEventListener("click", closeSettingsModal);
+  els.btnCancelSettings.addEventListener("click", closeSettingsModal);
+  els.settingsModal.addEventListener("click", (e) => {
+    if (e.target === els.settingsModal) closeSettingsModal();
+  });
+
+  els.settingsForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    settings = {
+      myName: els.inputMyName.value.trim() || DEFAULT_SETTINGS.myName,
+      sisterName: els.inputSisterName.value.trim() || DEFAULT_SETTINGS.sisterName,
+      currency: els.inputCurrency.value.trim() || DEFAULT_SETTINGS.currency,
+    };
+    saveSettings();
+    renderAll();
+    closeSettingsModal();
+    showToast("設定已儲存");
+  });
+
+  els.btnClearPaid.addEventListener("click", () => {
+    const paidCount = records.filter((r) => r.paid).length;
+    if (paidCount === 0) {
+      showToast("目前沒有已歸還紀錄可清除");
+      return;
+    }
+    if (!confirm(`確定要永久清除 ${paidCount} 筆已歸還的歷史紀錄嗎？`)) return;
+    records = records.filter((r) => !r.paid);
+    saveRecords();
+    renderAll();
+    closeSettingsModal();
+    showToast(`已清除 ${paidCount} 筆已歸還紀錄`);
+  });
+
+  // Initialize
+  loadState();
+  els.inputDate.value = getTodayString();
+  renderAll();
+  checkUrlHashForSharedData();
+})();

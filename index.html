@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>姊妹記帳本｜互相欠款紀錄</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">📒</div>
+        <div>
+          <h1 class="brand-title">姊妹欠款記帳本</h1>
+          <p class="brand-subtitle">輕鬆登記互相代墊與借款，一鍵勾選歸還並自動結算</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" class="btn btn-ghost" id="btnSettings" title="自訂稱呼與設定">
+          ⚙️ 設定稱呼
+        </button>
+        <button type="button" class="btn btn-secondary" id="btnCopySummary" title="複製明細貼給妹妹看">
+          📋 複製對帳單
+        </button>
+        <button type="button" class="btn btn-secondary" id="btnShareLink" title="產生包含目前資料的分享連結">
+          🔗 分享連結
+        </button>
+      </div>
+    </header>
+
+    <!-- Shared Link Import Banner (hidden by default) -->
+    <section class="share-banner hidden" id="shareBanner" aria-live="polite">
+      <div class="share-banner-text">
+        <strong>收到分享的帳本資料！</strong>
+        <span id="shareBannerInfo"></span>
+      </div>
+      <div class="share-banner-actions">
+        <button type="button" class="btn btn-primary btn-sm" id="btnImportShared">匯入覆蓋目前帳本</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnMergeShared">合併新增項目</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnDismissShared">略過</button>
+      </div>
+    </section>
+
+    <!-- Summary Dashboard -->
+    <section class="summary-section" aria-label="欠款統計總覽">
+      <div class="net-card" id="netCard">
+        <div class="net-card-left">
+          <span class="net-badge" id="netBadge">目前結算</span>
+          <h2 class="net-headline" id="netHeadline">目前兩清！互不相欠</h2>
+          <p class="net-subtext" id="netSubtext">所有未歸還項目會自動互相抵銷計算</p>
+        </div>
+        <div class="net-card-right">
+          <div class="net-amount" id="netAmount">NT$ 0</div>
+          <button type="button" class="btn btn-settle hidden" id="btnSettleAll">
+            ✓ 一鍵全部結清
+          </button>
+        </div>
+      </div>
+
+      <div class="stats-grid">
+        <article class="stat-card stat-incoming">
+          <div class="stat-label">
+            <span class="dot dot-incoming"></span>
+            <span id="labelSisterOwesMe">妹妹欠我（未歸還）</span>
+          </div>
+          <div class="stat-value" id="statSisterOwes">NT$ 0</div>
+          <div class="stat-meta" id="statSisterCount">0 筆未歸還</div>
+        </article>
+
+        <article class="stat-card stat-outgoing">
+          <div class="stat-label">
+            <span class="dot dot-outgoing"></span>
+            <span id="labelMeOwesSister">我欠妹妹（未歸還）</span>
+          </div>
+          <div class="stat-value" id="statMeOwes">NT$ 0</div>
+          <div class="stat-meta" id="statMeCount">0 筆未歸還</div>
+        </article>
+
+        <article class="stat-card stat-settled">
+          <div class="stat-label">
+            <span class="dot dot-settled"></span>
+            <span>已歸還累計</span>
+          </div>
+          <div class="stat-value" id="statSettled">NT$ 0</div>
+          <div class="stat-meta" id="statSettledCount">0 筆已歸還</div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Main Two-Column Content -->
+    <main class="main-grid">
+      <!-- Left: Add Record Form -->
+      <section class="card form-card" aria-label="新增欠款紀錄">
+        <div class="card-header">
+          <h2 class="card-title" id="formTitle">新增一筆紀錄</h2>
+          <button type="button" class="btn btn-ghost btn-sm hidden" id="btnCancelEdit">取消編輯</button>
+        </div>
+
+        <form id="debtForm" class="debt-form" novalidate>
+          <input type="hidden" id="editingId" value="" />
+
+          <!-- Direction Toggle -->
+          <div class="form-group">
+            <label class="form-label">誰欠誰？</label>
+            <div class="direction-toggle" role="radiogroup" aria-label="欠款方向">
+              <label class="dir-option dir-incoming">
+                <input type="radio" name="direction" value="sister_owes_me" checked />
+                <span class="dir-box">
+                  <span class="dir-icon">💰</span>
+                  <span class="dir-text" id="optSisterOwesMe">妹妹欠我</span>
+                  <span class="dir-hint">我先代墊／借給她</span>
+                </span>
+              </label>
+              <label class="dir-option dir-outgoing">
+                <input type="radio" name="direction" value="me_owes_sister" />
+                <span class="dir-box">
+                  <span class="dir-icon">💸</span>
+                  <span class="dir-text" id="optMeOwesSister">我欠妹妹</span>
+                  <span class="dir-hint">她先代墊／向她借</span>
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="inputAmount">金額（<span id="labelAmountCurrency">NT$</span>）<span class="req">*</span></label>
+              <input
+                type="number"
+                id="inputAmount"
+                class="form-input amount-input"
+                placeholder="例如：350"
+                min="0.01"
+                step="any"
+                inputmode="decimal"
+                required
+              />
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="inputDate">日期</label>
+              <input type="date" id="inputDate" class="form-input" required />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="inputItem">項目名稱 <span class="req">*</span></label>
+            <input
+              type="text"
+              id="inputItem"
+              class="form-input"
+              placeholder="例如：午餐代墊、網購衣服、手搖飲"
+              maxlength="60"
+              required
+            />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="inputCategory">分類標籤</label>
+            <div class="category-chips" id="categoryChips">
+              <button type="button" class="chip active" data-category="餐飲">🍜 餐飲</button>
+              <button type="button" class="chip" data-category="購物">🛍️ 購物</button>
+              <button type="button" class="chip" data-category="交通">🚕 交通</button>
+              <button type="button" class="chip" data-category="生活">🏠 生活</button>
+              <button type="button" class="chip" data-category="娛樂">🎬 娛樂</button>
+              <button type="button" class="chip" data-category="借款">💵 借款</button>
+              <button type="button" class="chip" data-category="其他">📌 其他</button>
+            </div>
+            <input type="hidden" id="inputCategory" value="餐飲" />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="inputNote">備註（選填）</label>
+            <input
+              type="text"
+              id="inputNote"
+              class="form-input"
+              placeholder="例如：轉帳後五碼、分攤明細..."
+              maxlength="120"
+            />
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-block" id="btnSubmit">
+            ＋ 新增欠款紀錄
+          </button>
+        </form>
+      </section>
+
+      <!-- Right: Records List -->
+      <section class="card list-card" aria-label="欠款明細列表">
+        <div class="list-header">
+          <div>
+            <h2 class="card-title">欠款明細</h2>
+            <p class="list-subtitle" id="listCountText">共 0 筆紀錄</p>
+          </div>
+          <div class="backup-actions">
+            <button type="button" class="btn btn-ghost btn-sm" id="btnExportCsv" title="匯出成 CSV 表格">
+              匯出 CSV
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnExportJson" title="備份 JSON 檔案">
+              備份
+            </button>
+            <label class="btn btn-ghost btn-sm file-upload-label" title="從 JSON 備份還原">
+              還原
+              <input type="file" id="inputImportJson" accept=".json" hidden />
+            </label>
+          </div>
+        </div>
+
+        <!-- Filters & Search -->
+        <div class="filter-bar">
+          <div class="filter-tabs" role="tablist" aria-label="歸還狀態篩選">
+            <button type="button" class="filter-tab active" data-status="unpaid">未歸還</button>
+            <button type="button" class="filter-tab" data-status="all">全部</button>
+            <button type="button" class="filter-tab" data-status="paid">已歸還</button>
+          </div>
+
+          <div class="filter-controls">
+            <select id="filterDirection" class="form-select" aria-label="依欠款方向篩選">
+              <option value="all">雙方全部</option>
+              <option value="sister_owes_me" id="filterOptSisterOwes">只看妹妹欠我</option>
+              <option value="me_owes_sister" id="filterOptMeOwes">只看我欠妹妹</option>
+            </select>
+            <input
+              type="search"
+              id="searchInput"
+              class="form-input search-input"
+              placeholder="搜尋項目或備註..."
+              aria-label="搜尋紀錄"
+            />
+          </div>
+        </div>
+
+        <!-- Filtered subtotal strip -->
+        <div class="filtered-summary hidden" id="filteredSummary"></div>
+
+        <!-- Records Container -->
+        <ul class="records-list" id="recordsList"></ul>
+
+        <!-- Empty State -->
+        <div class="empty-state hidden" id="emptyState">
+          <div class="empty-icon">✨</div>
+          <p class="empty-title" id="emptyTitle">目前沒有未歸還的項目</p>
+          <p class="empty-desc" id="emptyDesc">在左側新增一筆代墊或借款，就會自動幫你們記帳並統計金額！</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>資料自動保存在你的瀏覽器本機（LocalStorage），可隨時透過「分享連結」或「備份」同步給對方。</p>
+    </footer>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop hidden" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="settingsModalTitle">自訂稱呼與設定</h3>
+        <button type="button" class="icon-btn" id="btnCloseSettings" aria-label="關閉">✕</button>
+      </div>
+      <form id="settingsForm" class="modal-body">
+        <div class="form-group">
+          <label class="form-label" for="inputMyName">我的稱呼</label>
+          <input type="text" id="inputMyName" class="form-input" maxlength="10" placeholder="我" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="inputSisterName">妹妹的稱呼</label>
+          <input type="text" id="inputSisterName" class="form-input" maxlength="10" placeholder="妹妹" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="inputCurrency">幣別符號</label>
+          <input type="text" id="inputCurrency" class="form-input" maxlength="6" placeholder="NT$" required />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-danger-ghost" id="btnClearPaid">清除所有已歸還紀錄</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-ghost" id="btnCancelSettings">取消</button>
+            <button type="submit" class="btn btn-primary">儲存設定</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
