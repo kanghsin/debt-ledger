@@ -18,7 +18,8 @@
   let lastCloudSyncAt = 0;
   let isPushingCloud = false;
   let pendingCloudPush = false;
-  let cloudPushTimer = null;
+  let localRevision = 0;
+  let autoRefreshIntervalId = null;
 
   let filterStatus = "unpaid"; // 'unpaid' | 'all' | 'paid'
   let filterDirection = "all"; // 'all' | 'sister_owes_me' | 'me_owes_sister'
@@ -212,14 +213,20 @@
     }
   }
 
-  function saveRecords({ skipCloud = false } = {}) {
+  function saveRecords({ skipCloud = false, actionLabel = "" } = {}) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
-    if (!skipCloud) scheduleCloudPush();
+    if (!skipCloud) {
+      localRevision += 1;
+      triggerImmediateCloudPush(actionLabel);
+    }
   }
 
-  function saveSettings({ skipCloud = false } = {}) {
+  function saveSettings({ skipCloud = false, actionLabel = "更新設定" } = {}) {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-    if (!skipCloud) scheduleCloudPush();
+    if (!skipCloud) {
+      localRevision += 1;
+      triggerImmediateCloudPush(actionLabel);
+    }
   }
 
   function saveCloudConfig({ explicitlyDisabled = false } = {}) {
@@ -567,7 +574,7 @@
           category,
           note,
         };
-        saveRecords();
+        saveRecords({ actionLabel: "更新紀錄" });
         renderAll();
         resetForm();
         showToast("已更新紀錄");
@@ -589,7 +596,7 @@
     };
 
     records.unshift(newRecord);
-    saveRecords();
+    saveRecords({ actionLabel: `新增「${item}」` });
     renderAll();
 
     // Keep direction & date convenient for rapid entry, clear amount/item/note
@@ -611,7 +618,7 @@
 
     rec.paid = e.target.checked;
     rec.paidAt = rec.paid ? getTodayString() : null;
-    saveRecords();
+    saveRecords({ actionLabel: rec.paid ? `已歸還「${rec.item}」` : `取消歸還「${rec.item}」` });
     renderAll();
     showToast(rec.paid ? `已勾選歸還：${rec.item}` : `已恢復為未歸還：${rec.item}`);
   });
@@ -633,15 +640,16 @@
       lastDeletedRecord = { record: records[idx], index: idx };
       records.splice(idx, 1);
       if (els.editingId.value === id) resetForm();
-      saveRecords();
+      saveRecords({ actionLabel: `刪除「${lastDeletedRecord.record.item}」` });
       renderAll();
 
       showToast(`已刪除「${lastDeletedRecord.record.item}」`, {
         undoCallback: () => {
           if (!lastDeletedRecord) return;
+          const restoredItem = lastDeletedRecord.record.item;
           records.splice(lastDeletedRecord.index, 0, lastDeletedRecord.record);
           lastDeletedRecord = null;
-          saveRecords();
+          saveRecords({ actionLabel: `復原「${restoredItem}」` });
           renderAll();
           showToast("已復原刪除的紀錄");
         },
@@ -688,7 +696,7 @@
       r.paid = true;
       r.paidAt = today;
     });
-    saveRecords();
+    saveRecords({ actionLabel: "全部結清" });
     renderAll();
     showToast(`已將 ${unpaid.length} 筆項目全部結清！`);
   });
@@ -939,7 +947,7 @@
     }
     if (!confirm(`確定要永久清除 ${paidCount} 筆已歸還的歷史紀錄嗎？`)) return;
     records = records.filter((r) => !r.paid);
-    saveRecords();
+    saveRecords({ actionLabel: "清除已歸還紀錄" });
     renderAll();
     closeSettingsModal();
     showToast(`已清除 ${paidCount} 筆已歸還紀錄`);
@@ -1024,8 +1032,40 @@
     return data;
   }
 
-  async function cloudPushNow() {
+  // Floating live sync indicator (visible even when scrolled on mobile)
+  let syncPillEl = null;
+  let syncPillHideTimer = null;
+
+  function showSyncPill(state, text) {
+    if (!syncPillEl) {
+      syncPillEl = document.createElement("div");
+      syncPillEl.className = "sync-floating-pill hidden";
+      syncPillEl.setAttribute("aria-live", "polite");
+      document.body.appendChild(syncPillEl);
+    }
+    if (syncPillHideTimer) {
+      clearTimeout(syncPillHideTimer);
+      syncPillHideTimer = null;
+    }
+    syncPillEl.className = `sync-floating-pill state-${state}`;
+    syncPillEl.textContent = text;
+    if (state === "done") {
+      syncPillHideTimer = setTimeout(() => {
+        if (syncPillEl) syncPillEl.classList.add("hidden");
+      }, 2200);
+    } else if (state === "error") {
+      syncPillHideTimer = setTimeout(() => {
+        if (syncPillEl) syncPillEl.classList.add("hidden");
+      }, 4500);
+    }
+  }
+
+  let latestPushLabel = "";
+
+  async function cloudPushNow(actionLabel = "") {
     if (!cloudConfig || !cloudConfig.url) return;
+    if (actionLabel) latestPushLabel = actionLabel;
+
     if (isPushingCloud) {
       pendingCloudPush = true;
       return;
@@ -1033,48 +1073,60 @@
 
     isPushingCloud = true;
     pendingCloudPush = false;
+    const labelForRun = latestPushLabel;
     updateCloudUI("syncing");
+    showSyncPill("syncing", labelForRun ? `☁️ 正在同步（${labelForRun}）...` : "☁️ 正在自動同步至雲端...");
 
     try {
+      const payloadStr = JSON.stringify({
+        token: cloudConfig.token || "",
+        settings,
+        records,
+      });
       const res = await fetch(cloudConfig.url, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         redirect: "follow",
-        body: JSON.stringify({
-          token: cloudConfig.token || "",
-          settings,
-          records,
-        }),
+        keepalive: payloadStr.length < 60000,
+        body: payloadStr,
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       if (!data || data.ok !== true) {
         if (data && data.error === "INVALID_PASSCODE") {
-          throw new Error("同步密碼不正確");
+          const err = new Error("同步密碼不正確");
+          err.code = "INVALID_PASSCODE";
+          throw err;
         }
         throw new Error((data && data.error) || "上傳雲端失敗");
       }
       lastCloudSyncAt = Date.now();
       updateCloudUI("connected", `已自動同步至 Google 試算表（${formatTimeShort(lastCloudSyncAt)}）`);
+      if (!pendingCloudPush) {
+        showSyncPill("done", "☁️ 已自動同步至雲端 ✓");
+      }
     } catch (err) {
       updateCloudUI("error", `同步失敗：${err.message || err}`);
-      showToast(`雲端同步失敗：${err.message || "請檢查網路或網址"}`);
+      showSyncPill("error", `⚠️ 雲端同步失敗：${err.message || "請重試"}`);
+      if (err && err.code === "INVALID_PASSCODE") {
+        openPasscodeModal("同步密碼不正確，請重新輸入後即可同步");
+      } else {
+        showToast(`雲端同步失敗：${err.message || "請檢查網路或網址"}`);
+      }
     } finally {
       isPushingCloud = false;
       if (pendingCloudPush) {
         pendingCloudPush = false;
         cloudPushNow();
+      } else {
+        latestPushLabel = "";
       }
     }
   }
 
-  function scheduleCloudPush() {
+  function triggerImmediateCloudPush(actionLabel = "") {
     if (!cloudConfig || !cloudConfig.url) return;
-    if (cloudPushTimer) clearTimeout(cloudPushTimer);
-    cloudPushTimer = setTimeout(() => {
-      cloudPushTimer = null;
-      cloudPushNow();
-    }, 350);
+    cloudPushNow(actionLabel);
   }
 
   async function pullFromCloud({
@@ -1084,9 +1136,15 @@
     promptPasscodeOnAuthError = false,
   } = {}) {
     if (!cloudConfig || !cloudConfig.url) return false;
+    if (isPushingCloud || pendingCloudPush) return false;
+    const revBeforeFetch = localRevision;
     updateCloudUI("syncing");
     try {
       const data = await cloudFetchState(cloudConfig);
+      // If user made a local change while this pull was in flight, do not overwrite their newer edit
+      if (localRevision !== revBeforeFetch) {
+        return false;
+      }
       const cloudRecords = Array.isArray(data.records) ? data.records : [];
       const hasLocalCustomSettings =
         settings.myName !== DEFAULT_SETTINGS.myName ||
@@ -1095,7 +1153,7 @@
 
       if (!data.hasData && allowInitUpload && (records.length > 0 || hasLocalCustomSettings)) {
         // Cloud sheet is fresh; initialize it with current local data
-        await cloudPushNow();
+        await cloudPushNow("初始化上傳");
         if (!silent) showToast("已將本機帳本與稱呼初始化上傳到雲端試算表！");
         return true;
       }
@@ -1121,7 +1179,7 @@
             records = [...localOnly, ...cloudRecords];
             saveRecords({ skipCloud: true });
             renderAll();
-            await cloudPushNow();
+            await cloudPushNow("合併本機紀錄");
             if (!silent) showToast(`已合併本機 ${localOnly.length} 筆紀錄並同步至雲端！`);
             return true;
           }
@@ -1314,17 +1372,43 @@
     }
   });
 
-  document.addEventListener("visibilitychange", () => {
+  function maybeAutoPullFromCloud(minAgeMs = 3000) {
+    const anyModalOpen =
+      !els.settingsModal.classList.contains("hidden") ||
+      !els.cloudModal.classList.contains("hidden") ||
+      !els.passcodeModal.classList.contains("hidden");
+
     if (
       document.visibilityState === "visible" &&
       cloudConfig &&
+      cloudState === "connected" &&
       !isPushingCloud &&
-      !cloudPushTimer &&
-      Date.now() - lastCloudSyncAt > 15000
+      !pendingCloudPush &&
+      !anyModalOpen &&
+      Date.now() - lastCloudSyncAt > minAgeMs
     ) {
       pullFromCloud({ silent: true, interactiveMerge: false, allowInitUpload: false });
     }
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    maybeAutoPullFromCloud(3000);
   });
+
+  window.addEventListener("focus", () => {
+    maybeAutoPullFromCloud(3000);
+  });
+
+  window.addEventListener("beforeunload", (e) => {
+    if (isPushingCloud || pendingCloudPush) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  });
+
+  autoRefreshIntervalId = setInterval(() => {
+    maybeAutoPullFromCloud(15000);
+  }, 15000);
 
   async function checkUrlHashForSyncConfig() {
     const hash = window.location.hash;
