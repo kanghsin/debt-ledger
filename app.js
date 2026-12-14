@@ -2,6 +2,8 @@
   const STORAGE_KEY = "sibling_ledger_records_v1";
   const SETTINGS_KEY = "sibling_ledger_settings_v2";
   const CLOUD_CONFIG_KEY = "sibling_ledger_cloud_v1";
+  const DEFAULT_CLOUD_URL =
+    "https://script.google.com/macros/s/AKfycbyeI2O5WoOVt5WyywpoqsLQtFOGgeLeUSmod-lnchbkajwrxAk3je4nj8D7q-G6dBs6/exec";
 
   const DEFAULT_SETTINGS = {
     myName: "A",
@@ -110,6 +112,14 @@
     btnDisconnectCloud: document.getElementById("btnDisconnectCloud"),
     btnCopyGasCode: document.getElementById("btnCopyGasCode"),
 
+    passcodeModal: document.getElementById("passcodeModal"),
+    btnClosePasscode: document.getElementById("btnClosePasscode"),
+    btnSkipPasscode: document.getElementById("btnSkipPasscode"),
+    passcodeForm: document.getElementById("passcodeForm"),
+    inputUnlockPasscode: document.getElementById("inputUnlockPasscode"),
+    passcodeError: document.getElementById("passcodeError"),
+    btnUnlockSubmit: document.getElementById("btnUnlockSubmit"),
+
     toastContainer: document.getElementById("toastContainer"),
   };
 
@@ -185,15 +195,20 @@
       const savedCloud = localStorage.getItem(CLOUD_CONFIG_KEY);
       if (savedCloud) {
         const parsed = JSON.parse(savedCloud);
-        if (parsed && typeof parsed.url === "string" && parsed.url.trim()) {
+        if (parsed && parsed.disabled) {
+          cloudConfig = null;
+        } else if (parsed && typeof parsed.url === "string" && parsed.url.trim()) {
           cloudConfig = {
             url: parsed.url.trim(),
             token: typeof parsed.token === "string" ? parsed.token : "",
           };
         }
+      } else if (DEFAULT_CLOUD_URL) {
+        // Fresh device: automatically bind the default Google Apps Script URL
+        cloudConfig = { url: DEFAULT_CLOUD_URL, token: "" };
       }
     } catch {
-      cloudConfig = null;
+      cloudConfig = DEFAULT_CLOUD_URL ? { url: DEFAULT_CLOUD_URL, token: "" } : null;
     }
   }
 
@@ -207,9 +222,11 @@
     if (!skipCloud) scheduleCloudPush();
   }
 
-  function saveCloudConfig() {
+  function saveCloudConfig({ explicitlyDisabled = false } = {}) {
     if (cloudConfig && cloudConfig.url) {
       localStorage.setItem(CLOUD_CONFIG_KEY, JSON.stringify(cloudConfig));
+    } else if (explicitlyDisabled) {
+      localStorage.setItem(CLOUD_CONFIG_KEY, JSON.stringify({ disabled: true }));
     } else {
       localStorage.removeItem(CLOUD_CONFIG_KEY);
     }
@@ -998,7 +1015,9 @@
     const data = await res.json();
     if (!data || data.ok !== true) {
       if (data && data.error === "INVALID_PASSCODE") {
-        throw new Error("同步密碼不正確，請確認與試算表腳本中的 SYNC_PASSCODE 一致");
+        const err = new Error("同步密碼不正確，請輸入正確的同步密碼");
+        err.code = "INVALID_PASSCODE";
+        throw err;
       }
       throw new Error((data && data.error) || "雲端回應格式異常");
     }
@@ -1058,7 +1077,12 @@
     }, 350);
   }
 
-  async function pullFromCloud({ silent = false, interactiveMerge = false, allowInitUpload = true } = {}) {
+  async function pullFromCloud({
+    silent = false,
+    interactiveMerge = false,
+    allowInitUpload = true,
+    promptPasscodeOnAuthError = false,
+  } = {}) {
     if (!cloudConfig || !cloudConfig.url) return false;
     updateCloudUI("syncing");
     try {
@@ -1113,13 +1137,74 @@
       return true;
     } catch (err) {
       updateCloudUI("error", `連線失敗：${err.message || err}`);
-      if (!silent) showToast(`雲端連線失敗：${err.message || "請確認網址與部署權限"}`);
+      if (err && err.code === "INVALID_PASSCODE" && promptPasscodeOnAuthError) {
+        openPasscodeModal(cloudConfig.token ? "密碼不正確，請重新輸入" : "");
+      } else if (!silent) {
+        showToast(`雲端連線失敗：${err.message || "請確認網址與部署權限"}`);
+      }
       return false;
     }
   }
 
+  function openPasscodeModal(errorMessage = "") {
+    els.inputUnlockPasscode.value = "";
+    if (errorMessage) {
+      els.passcodeError.textContent = errorMessage;
+      els.passcodeError.classList.remove("hidden");
+    } else {
+      els.passcodeError.classList.add("hidden");
+    }
+    els.passcodeModal.classList.remove("hidden");
+    setTimeout(() => els.inputUnlockPasscode.focus(), 50);
+  }
+
+  function closePasscodeModal() {
+    els.passcodeModal.classList.add("hidden");
+  }
+
+  els.btnClosePasscode.addEventListener("click", closePasscodeModal);
+  els.btnSkipPasscode.addEventListener("click", closePasscodeModal);
+  els.passcodeModal.addEventListener("click", (e) => {
+    if (e.target === els.passcodeModal) closePasscodeModal();
+  });
+
+  els.passcodeForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const token = els.inputUnlockPasscode.value;
+    if (!token) {
+      els.passcodeError.textContent = "請輸入同步密碼";
+      els.passcodeError.classList.remove("hidden");
+      return;
+    }
+
+    const url = (cloudConfig && cloudConfig.url) || DEFAULT_CLOUD_URL;
+    cloudConfig = { url, token };
+    els.passcodeError.classList.add("hidden");
+    els.btnUnlockSubmit.disabled = true;
+    els.btnUnlockSubmit.textContent = "驗證中...";
+
+    const ok = await pullFromCloud({
+      silent: false,
+      interactiveMerge: true,
+      allowInitUpload: true,
+      promptPasscodeOnAuthError: false,
+    });
+
+    els.btnUnlockSubmit.disabled = false;
+    els.btnUnlockSubmit.textContent = "解鎖並同步";
+
+    if (ok) {
+      saveCloudConfig();
+      closePasscodeModal();
+    } else {
+      els.passcodeError.textContent = "密碼不正確或連線失敗，請再試一次";
+      els.passcodeError.classList.remove("hidden");
+      els.inputUnlockPasscode.select();
+    }
+  });
+
   function openCloudModal() {
-    els.inputCloudUrl.value = cloudConfig?.url || "";
+    els.inputCloudUrl.value = cloudConfig?.url || DEFAULT_CLOUD_URL || "";
     els.inputCloudToken.value = cloudConfig?.token || "";
     updateCloudUI(cloudState);
     els.cloudModal.classList.remove("hidden");
@@ -1136,7 +1221,12 @@
   });
 
   els.btnSyncNow.addEventListener("click", () => {
-    pullFromCloud({ silent: false, interactiveMerge: false, allowInitUpload: false });
+    pullFromCloud({
+      silent: false,
+      interactiveMerge: false,
+      allowInitUpload: false,
+      promptPasscodeOnAuthError: true,
+    });
   });
 
   els.cloudForm.addEventListener("submit", async (e) => {
@@ -1196,8 +1286,8 @@
     if (!confirm("確定要中斷這台裝置與 Google 試算表的雲端連線嗎？（不會刪除雲端或本機資料）")) return;
     cloudConfig = null;
     lastCloudSyncAt = 0;
-    saveCloudConfig();
-    els.inputCloudUrl.value = "";
+    saveCloudConfig({ explicitlyDisabled: true });
+    els.inputCloudUrl.value = DEFAULT_CLOUD_URL || "";
     els.inputCloudToken.value = "";
     updateCloudUI("disconnected");
     showToast("已中斷雲端連線");
@@ -1220,6 +1310,7 @@
     if (e.key === "Escape") {
       closeSettingsModal();
       closeCloudModal();
+      closePasscodeModal();
     }
   });
 
@@ -1269,7 +1360,15 @@
   (async () => {
     const connectedViaHash = await checkUrlHashForSyncConfig();
     if (!connectedViaHash && cloudConfig) {
-      pullFromCloud({ silent: true, interactiveMerge: false, allowInitUpload: true });
+      const ok = await pullFromCloud({
+        silent: true,
+        interactiveMerge: false,
+        allowInitUpload: true,
+        promptPasscodeOnAuthError: true,
+      });
+      if (ok) {
+        saveCloudConfig();
+      }
     }
   })();
 })();

@@ -370,6 +370,39 @@
     </div>
   </div>
 
+  <!-- Passcode Unlock Modal (shown automatically if bound cloud sheet requires passcode) -->
+  <div class="modal-backdrop hidden" id="passcodeModal" role="dialog" aria-modal="true" aria-labelledby="passcodeModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="passcodeModalTitle">🔐 輸入雲端同步密碼</h3>
+        <button type="button" class="icon-btn" id="btnClosePasscode" aria-label="關閉">✕</button>
+      </div>
+      <form id="passcodeForm" class="modal-body">
+        <p class="cloud-intro">
+          此記帳本已綁定雲端試算表並設有保護密碼。輸入一次密碼後，這台裝置就會自動記住並同步暱稱與所有欠款紀錄。
+        </p>
+        <div class="form-group">
+          <label class="form-label" for="inputUnlockPasscode">同步密碼</label>
+          <input
+            type="password"
+            id="inputUnlockPasscode"
+            class="form-input"
+            placeholder="請輸入同步密碼"
+            autocomplete="current-password"
+            required
+          />
+          <p class="passcode-error hidden" id="passcodeError"></p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="btnSkipPasscode">暫時僅用本機</button>
+          <div class="modal-footer-right">
+            <button type="submit" class="btn btn-primary" id="btnUnlockSubmit">解鎖並同步</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 

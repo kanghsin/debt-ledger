@@ -983,6 +983,13 @@ body {
   line-height: 1.6;
 }
 
+.passcode-error {
+  margin: 4px 0 0;
+  font-size: 0.82rem;
+  color: var(--danger);
+  font-weight: 600;
+}
+
 .cloud-form {
   display: flex;
   flex-direction: column;
