@@ -1775,7 +1775,7 @@
       const floorY = Math.min(vh - flyHeight * 0.65, Math.max(startY + 90, vh * 0.62));
       const clampX = (x) => Math.max(flyWidth * 0.6, Math.min(vw - flyWidth * 0.6, x));
 
-      // 3 lively parabolic hops + 1 big final leap straight out the top of the screen
+      // 3 lively parabolic hops + 1 big final leap straight out the top of the screen, growing bigger each hop!
       const hops = [
         {
           dur: 460,
@@ -1785,6 +1785,8 @@
           toY: floorY,
           peak: 130,
           tilt: -12,
+          fromSize: 1.0,
+          toSize: 1.38,
           isExit: false,
         },
         {
@@ -1795,26 +1797,32 @@
           toY: floorY,
           peak: 185,
           tilt: 14,
+          fromSize: 1.38,
+          toSize: 1.82,
           isExit: false,
         },
         {
-          dur: 460,
+          dur: 480,
           fromX: clampX(vw * 0.66),
           fromY: floorY,
           toX: clampX(vw * 0.48),
           toY: floorY,
           peak: 225,
           tilt: -14,
+          fromSize: 1.82,
+          toSize: 2.32,
           isExit: false,
         },
         {
-          dur: 580,
+          dur: 600,
           fromX: clampX(vw * 0.48),
           fromY: floorY,
           toX: clampX(vw * 0.56),
-          toY: -flyHeight - 80,
+          toY: -flyHeight * 2.9 - 80,
           peak: 120,
           tilt: 22,
+          fromSize: 2.32,
+          toSize: 2.85,
           isExit: true,
         },
       ];
@@ -1823,7 +1831,7 @@
       let hopIndex = 0;
       let hopStart = performance.now();
       let lastSparkleAt = 0;
-      const trailSyms = ["☁️", "✨", "🩵", "⭐"];
+      const trailSyms = ["🔧", "☁️", "💤"];
 
       function stepBounce(now) {
         const hop = hops[hopIndex];
@@ -1835,6 +1843,7 @@
         let scaleX = 1;
         let scaleY = 1;
         let rot = 0;
+        const growth = hop.fromSize + (hop.toSize - hop.fromSize) * p;
 
         if (!hop.isExit) {
           // Brief squash wind-up for the first 12% of the hop, then lively parabolic arc
@@ -1878,11 +1887,11 @@
           }
         }
 
-        flyer.style.transform = `translate3d(${x - flyWidth / 2}px, ${y - flyHeight / 2}px, 0) scale(${scaleX}, ${scaleY}) rotate(${rot}deg)`;
+        flyer.style.transform = `translate3d(${x - flyWidth / 2}px, ${y - flyHeight / 2}px, 0) scale(${scaleX * growth}, ${scaleY * growth}) rotate(${rot}deg)`;
 
-        if (now - lastSparkleAt > 95 && y > -20) {
+        if (now - lastSparkleAt > 85 && y > -40) {
           lastSparkleAt = now;
-          spawnSparkle(x, y + flyHeight * 0.25, trailSyms[Math.floor(Math.random() * trailSyms.length)]);
+          spawnSparkle(x, y + flyHeight * 0.25 * growth, trailSyms[Math.floor(Math.random() * trailSyms.length)]);
         }
 
         if (p < 1) {
@@ -1890,22 +1899,24 @@
         } else {
           if (!hop.isExit) {
             // Landing puff sparkles
-            spawnSparkle(hop.toX - 14, hop.toY + flyHeight * 0.3, "✨");
-            spawnSparkle(hop.toX + 14, hop.toY + flyHeight * 0.3, "☁️");
+            spawnSparkle(hop.toX - 18, hop.toY + flyHeight * 0.25 * hop.toSize, "🔧");
+            spawnSparkle(hop.toX + 18, hop.toY + flyHeight * 0.25 * hop.toSize, "☁️");
+            spawnSparkle(hop.toX, hop.toY + flyHeight * 0.15 * hop.toSize, "💤");
             hopIndex += 1;
             hopStart = performance.now();
             requestAnimationFrame(stepBounce);
           } else {
             // Exited screen! Clean up and return to original spot after 3 seconds
-            spawnSparkle(hop.toX, 24, "💨");
-            spawnSparkle(hop.toX + 18, 32, "☁️");
+            spawnSparkle(hop.toX - 16, 26, "🔧");
+            spawnSparkle(hop.toX, 24, "☁️");
+            spawnSparkle(hop.toX + 18, 30, "💤");
             flyer.remove();
 
             setTimeout(() => {
               mascotBtn.classList.remove("is-gone");
               mascotBtn.classList.add("return-pop");
               const backRect = mascotBtn.getBoundingClientRect();
-              spawnSparkle(backRect.left + backRect.width / 2, backRect.top + 12, "✨");
+              spawnSparkle(backRect.left + backRect.width / 2, backRect.top + 12, "☁️");
               setTimeout(() => {
                 mascotBtn.classList.remove("return-pop");
                 isAnimating = false;
