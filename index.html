@@ -81,13 +81,24 @@
       </div>
 
       <div class="stats-grid">
-        <article class="stat-card stat-incoming">
-          <div class="stat-label">
-            <span class="dot dot-incoming"></span>
-            <span id="labelSisterOwesMe">B 欠 A（未歸還）</span>
+        <article class="stat-card stat-incoming stat-card-with-mascot">
+          <div class="stat-card-content">
+            <div class="stat-label">
+              <span class="dot dot-incoming"></span>
+              <span id="labelSisterOwesMe">B 欠 A（未歸還）</span>
+            </div>
+            <div class="stat-value" id="statSisterOwes">NT$ 0</div>
+            <div class="stat-meta" id="statSisterCount">0 筆未歸還</div>
           </div>
-          <div class="stat-value" id="statSisterOwes">NT$ 0</div>
-          <div class="stat-meta" id="statSisterCount">0 筆未歸還</div>
+          <button
+            type="button"
+            class="mascot-btn"
+            id="bOwesMascot"
+            aria-label="小彩蛋角色"
+            title="點點看？"
+          >
+            <img src="mascot.png" alt="角色" class="mascot-img" draggable="false" />
+          </button>
         </article>
 
         <article class="stat-card stat-outgoing">

@@ -133,6 +133,8 @@
     btnCopyLineMsg: document.getElementById("btnCopyLineMsg"),
     btnSendToLine: document.getElementById("btnSendToLine"),
 
+    bOwesMascot: document.getElementById("bOwesMascot"),
+
     toastContainer: document.getElementById("toastContainer"),
   };
 
@@ -1572,6 +1574,158 @@
     closeLineRemindModal();
     showToast("已開啟 LINE，選擇對方聊天室即可傳送！");
   });
+
+  // Mascot Easter Egg: tap 3 times -> orbit screen fast 5 laps -> vanish -> return after 5s
+  (function initMascotEasterEgg() {
+    const mascotBtn = els.bOwesMascot;
+    if (!mascotBtn) return;
+
+    let tapCount = 0;
+    let tapResetTimer = null;
+    let isAnimating = false;
+
+    function spawnSparkle(x, y, symbol = "✨") {
+      const sp = document.createElement("span");
+      sp.className = "mascot-sparkle";
+      sp.textContent = symbol;
+      sp.style.left = `${x}px`;
+      sp.style.top = `${y}px`;
+      document.body.appendChild(sp);
+      setTimeout(() => sp.remove(), 580);
+    }
+
+    function launchOrbitEasterEgg() {
+      if (isAnimating) return;
+      isAnimating = true;
+
+      const rect = mascotBtn.getBoundingClientRect();
+      const startCenterX = rect.left + rect.width / 2;
+      const startCenterY = rect.top + rect.height / 2;
+
+      mascotBtn.classList.remove("tap-bump", "return-pop");
+      mascotBtn.classList.add("is-gone");
+
+      const flyer = document.createElement("img");
+      flyer.src = "mascot.png";
+      flyer.alt = "";
+      flyer.className = "mascot-flyer";
+      const baseHeight = Math.max(rect.height, 78);
+      const ratio = rect.width && rect.height ? rect.width / rect.height : 0.68;
+      const flyHeight = Math.min(108, baseHeight * 1.25);
+      const flyWidth = flyHeight * ratio;
+      flyer.style.width = `${flyWidth}px`;
+      flyer.style.height = `${flyHeight}px`;
+      document.body.appendChild(flyer);
+
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const cx = vw / 2;
+      const cy = vh / 2;
+      const rx = Math.max(85, Math.min(vw * 0.39, 380));
+      const ry = Math.max(85, Math.min(vh * 0.36, 250));
+
+      const startAngle = Math.atan2((startCenterY - cy) / ry, (startCenterX - cx) / rx);
+      const totalLaps = 5;
+      const totalAngle = totalLaps * Math.PI * 2;
+      const orbitDurationMs = 2350; // 5 fast laps (~0.47s per lap)
+      const vanishDurationMs = 260;
+      const returnDelayMs = 5000; // return to original spot after 5 seconds
+
+      const startTime = performance.now();
+      let lastSparkleAt = 0;
+      let lastX = startCenterX;
+      let lastY = startCenterY;
+
+      function stepOrbit(now) {
+        const elapsed = now - startTime;
+        const p = Math.min(elapsed / orbitDurationMs, 1);
+
+        // Smooth ramp-up into brisk orbiting speed across 5 full laps
+        const angle = startAngle + totalAngle * p;
+        const orbitX = cx + Math.cos(angle) * rx;
+        const orbitY = cy + Math.sin(angle) * ry;
+
+        // Smoothly blend from the card's exact position onto the orbit ring in the first 10%
+        const entryBlend = Math.min(p / 0.1, 1);
+        const smoothBlend = entryBlend * entryBlend * (3 - 2 * entryBlend);
+        const x = startCenterX + (orbitX - startCenterX) * smoothBlend;
+        const y = startCenterY + (orbitY - startCenterY) * smoothBlend;
+
+        const scale = 0.85 + 0.2 * smoothBlend;
+        const spinTilt = Math.sin(p * Math.PI * 20) * 18 + p * 360 * 2;
+        flyer.style.transform = `translate3d(${x - flyWidth / 2}px, ${y - flyHeight / 2}px, 0) scale(${scale}) rotate(${spinTilt}deg)`;
+
+        lastX = x;
+        lastY = y;
+
+        if (now - lastSparkleAt > 65) {
+          lastSparkleAt = now;
+          const syms = ["✨", "💜", "⭐"];
+          spawnSparkle(x, y, syms[Math.floor(Math.random() * syms.length)]);
+        }
+
+        if (p < 1) {
+          requestAnimationFrame(stepOrbit);
+        } else {
+          // Vanish poof after 5 laps
+          const vanishStart = performance.now();
+          spawnSparkle(lastX - 10, lastY - 8, "💨");
+          spawnSparkle(lastX + 12, lastY + 4, "✨");
+
+          function stepVanish(vNow) {
+            const vp = Math.min((vNow - vanishStart) / vanishDurationMs, 1);
+            const vScale = Math.max(0, 1.12 * (1 - vp));
+            const vRot = vp * 220;
+            flyer.style.opacity = String(1 - vp);
+            flyer.style.transform = `translate3d(${lastX - flyWidth / 2}px, ${lastY - flyHeight / 2}px, 0) scale(${vScale}) rotate(${vRot}deg)`;
+
+            if (vp < 1) {
+              requestAnimationFrame(stepVanish);
+            } else {
+              flyer.remove();
+              // Reappear at original position after 5 seconds
+              setTimeout(() => {
+                mascotBtn.classList.remove("is-gone");
+                mascotBtn.classList.add("return-pop");
+                const backRect = mascotBtn.getBoundingClientRect();
+                spawnSparkle(backRect.left + backRect.width / 2, backRect.top + 12, "✨");
+                setTimeout(() => {
+                  mascotBtn.classList.remove("return-pop");
+                  isAnimating = false;
+                }, 540);
+              }, returnDelayMs);
+            }
+          }
+
+          requestAnimationFrame(stepVanish);
+        }
+      }
+
+      requestAnimationFrame(stepOrbit);
+    }
+
+    mascotBtn.addEventListener("click", () => {
+      if (isAnimating) return;
+
+      tapCount += 1;
+      if (tapResetTimer) clearTimeout(tapResetTimer);
+
+      // Cute bounce on each tap
+      mascotBtn.classList.remove("tap-bump");
+      void mascotBtn.offsetWidth;
+      mascotBtn.classList.add("tap-bump");
+
+      if (tapCount >= 3) {
+        tapCount = 0;
+        launchOrbitEasterEgg();
+        return;
+      }
+
+      tapResetTimer = setTimeout(() => {
+        tapCount = 0;
+      }, 2000);
+    });
+  })();
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
