@@ -10,7 +10,7 @@
     href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=20261214b" />
+  <link rel="stylesheet" href="styles.css?v=20261214c" />
 </head>
 <body>
   <div class="app-shell">
@@ -97,17 +97,28 @@
             aria-label="小彩蛋角色"
             title="點點看？"
           >
-            <img src="mascot.png?v=20261214a" alt="角色" class="mascot-img" draggable="false" />
+            <img src="mascot.png?v=20261214c" alt="角色" class="mascot-img" draggable="false" />
           </button>
         </article>
 
-        <article class="stat-card stat-outgoing">
-          <div class="stat-label">
-            <span class="dot dot-outgoing"></span>
-            <span id="labelMeOwesSister">A 欠 B（未歸還）</span>
+        <article class="stat-card stat-outgoing stat-card-with-mascot">
+          <div class="stat-card-content">
+            <div class="stat-label">
+              <span class="dot dot-outgoing"></span>
+              <span id="labelMeOwesSister">A 欠 B（未歸還）</span>
+            </div>
+            <div class="stat-value" id="statMeOwes">NT$ 0</div>
+            <div class="stat-meta" id="statMeCount">0 筆未歸還</div>
           </div>
-          <div class="stat-value" id="statMeOwes">NT$ 0</div>
-          <div class="stat-meta" id="statMeCount">0 筆未歸還</div>
+          <button
+            type="button"
+            class="mascot-btn"
+            id="aOwesMascot"
+            aria-label="小彩蛋角色"
+            title="點點看？"
+          >
+            <img src="mascot-a.png?v=20261214c" alt="角色" class="mascot-img" draggable="false" />
+          </button>
         </article>
 
         <article class="stat-card stat-settled">
@@ -468,6 +479,6 @@
   <!-- Toast Notification -->
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
-  <script src="app.js?v=20261214b"></script>
+  <script src="app.js?v=20261214c"></script>
 </body>
 </html>

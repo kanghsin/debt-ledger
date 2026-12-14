@@ -134,6 +134,7 @@
     btnSendToLine: document.getElementById("btnSendToLine"),
 
     bOwesMascot: document.getElementById("bOwesMascot"),
+    aOwesMascot: document.getElementById("aOwesMascot"),
 
     toastContainer: document.getElementById("toastContainer"),
   };
@@ -1718,6 +1719,218 @@
       if (tapCount >= 3) {
         tapCount = 0;
         launchOrbitEasterEgg();
+        return;
+      }
+
+      tapResetTimer = setTimeout(() => {
+        tapCount = 0;
+      }, 2000);
+    });
+  })();
+
+  // A-owes-B Mascot Easter Egg: tap 3 times -> bouncy hops -> leap out of screen -> return after 3s
+  (function initAOwesMascotEasterEgg() {
+    const mascotBtn = els.aOwesMascot;
+    if (!mascotBtn) return;
+
+    let tapCount = 0;
+    let tapResetTimer = null;
+    let isAnimating = false;
+
+    function spawnSparkle(x, y, symbol = "✨") {
+      const sp = document.createElement("span");
+      sp.className = "mascot-sparkle";
+      sp.textContent = symbol;
+      sp.style.left = `${x}px`;
+      sp.style.top = `${y}px`;
+      document.body.appendChild(sp);
+      setTimeout(() => sp.remove(), 650);
+    }
+
+    function launchBounceOutEasterEgg() {
+      if (isAnimating) return;
+      isAnimating = true;
+
+      const rect = mascotBtn.getBoundingClientRect();
+      const startX = rect.left + rect.width / 2;
+      const startY = rect.top + rect.height / 2;
+
+      mascotBtn.classList.remove("tap-bump", "return-pop");
+      mascotBtn.classList.add("is-gone");
+
+      const flyer = document.createElement("img");
+      flyer.src = "mascot-a.png?v=20261214c";
+      flyer.alt = "";
+      flyer.className = "mascot-flyer";
+      const baseHeight = Math.max(rect.height, 78);
+      const ratio = rect.width && rect.height ? rect.width / rect.height : 0.82;
+      const flyHeight = Math.min(108, baseHeight * 1.2);
+      const flyWidth = flyHeight * ratio;
+      flyer.style.width = `${flyWidth}px`;
+      flyer.style.height = `${flyHeight}px`;
+      document.body.appendChild(flyer);
+
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const floorY = Math.min(vh - flyHeight * 0.65, Math.max(startY + 90, vh * 0.62));
+      const clampX = (x) => Math.max(flyWidth * 0.6, Math.min(vw - flyWidth * 0.6, x));
+
+      // 3 lively parabolic hops + 1 big final leap straight out the top of the screen
+      const hops = [
+        {
+          dur: 460,
+          fromX: startX,
+          fromY: startY,
+          toX: clampX(vw * 0.35),
+          toY: floorY,
+          peak: 130,
+          tilt: -12,
+          isExit: false,
+        },
+        {
+          dur: 480,
+          fromX: clampX(vw * 0.35),
+          fromY: floorY,
+          toX: clampX(vw * 0.66),
+          toY: floorY,
+          peak: 185,
+          tilt: 14,
+          isExit: false,
+        },
+        {
+          dur: 460,
+          fromX: clampX(vw * 0.66),
+          fromY: floorY,
+          toX: clampX(vw * 0.48),
+          toY: floorY,
+          peak: 225,
+          tilt: -14,
+          isExit: false,
+        },
+        {
+          dur: 580,
+          fromX: clampX(vw * 0.48),
+          fromY: floorY,
+          toX: clampX(vw * 0.56),
+          toY: -flyHeight - 80,
+          peak: 120,
+          tilt: 22,
+          isExit: true,
+        },
+      ];
+
+      const returnDelayMs = 3000;
+      let hopIndex = 0;
+      let hopStart = performance.now();
+      let lastSparkleAt = 0;
+      const trailSyms = ["☁️", "✨", "🩵", "⭐"];
+
+      function stepBounce(now) {
+        const hop = hops[hopIndex];
+        const elapsed = now - hopStart;
+        const p = Math.min(elapsed / hop.dur, 1);
+
+        let x;
+        let y;
+        let scaleX = 1;
+        let scaleY = 1;
+        let rot = 0;
+
+        if (!hop.isExit) {
+          // Brief squash wind-up for the first 12% of the hop, then lively parabolic arc
+          if (p < 0.12) {
+            const sp = p / 0.12;
+            x = hop.fromX;
+            y = hop.fromY + 8 * Math.sin(sp * Math.PI);
+            scaleX = 1 + 0.24 * Math.sin(sp * Math.PI);
+            scaleY = 1 - 0.22 * Math.sin(sp * Math.PI);
+            rot = 0;
+          } else {
+            const ap = (p - 0.12) / 0.88;
+            x = hop.fromX + (hop.toX - hop.fromX) * ap;
+            const linearY = hop.fromY + (hop.toY - hop.fromY) * ap;
+            const arcOffset = 4 * hop.peak * ap * (1 - ap);
+            y = linearY - arcOffset;
+
+            // Stretch on takeoff & fall, round at apex
+            const stretch = Math.abs(1 - 2 * ap);
+            scaleX = 1 - 0.12 * stretch;
+            scaleY = 1 + 0.15 * stretch;
+            rot = hop.tilt * Math.sin(ap * Math.PI);
+          }
+        } else {
+          // Final mega crouch -> rocket right out the top of the screen!
+          if (p < 0.2) {
+            const sp = p / 0.2;
+            x = hop.fromX;
+            y = hop.fromY + 12 * Math.sin(sp * Math.PI);
+            scaleX = 1 + 0.3 * Math.sin(sp * Math.PI);
+            scaleY = 1 - 0.28 * Math.sin(sp * Math.PI);
+            rot = -6 * Math.sin(sp * Math.PI);
+          } else {
+            const ep = (p - 0.2) / 0.8;
+            const eased = ep * ep;
+            x = hop.fromX + (hop.toX - hop.fromX) * ep;
+            y = hop.fromY + (hop.toY - hop.fromY) * eased;
+            scaleX = 0.84;
+            scaleY = 1.24;
+            rot = hop.tilt * ep;
+          }
+        }
+
+        flyer.style.transform = `translate3d(${x - flyWidth / 2}px, ${y - flyHeight / 2}px, 0) scale(${scaleX}, ${scaleY}) rotate(${rot}deg)`;
+
+        if (now - lastSparkleAt > 95 && y > -20) {
+          lastSparkleAt = now;
+          spawnSparkle(x, y + flyHeight * 0.25, trailSyms[Math.floor(Math.random() * trailSyms.length)]);
+        }
+
+        if (p < 1) {
+          requestAnimationFrame(stepBounce);
+        } else {
+          if (!hop.isExit) {
+            // Landing puff sparkles
+            spawnSparkle(hop.toX - 14, hop.toY + flyHeight * 0.3, "✨");
+            spawnSparkle(hop.toX + 14, hop.toY + flyHeight * 0.3, "☁️");
+            hopIndex += 1;
+            hopStart = performance.now();
+            requestAnimationFrame(stepBounce);
+          } else {
+            // Exited screen! Clean up and return to original spot after 3 seconds
+            spawnSparkle(hop.toX, 24, "💨");
+            spawnSparkle(hop.toX + 18, 32, "☁️");
+            flyer.remove();
+
+            setTimeout(() => {
+              mascotBtn.classList.remove("is-gone");
+              mascotBtn.classList.add("return-pop");
+              const backRect = mascotBtn.getBoundingClientRect();
+              spawnSparkle(backRect.left + backRect.width / 2, backRect.top + 12, "✨");
+              setTimeout(() => {
+                mascotBtn.classList.remove("return-pop");
+                isAnimating = false;
+              }, 540);
+            }, returnDelayMs);
+          }
+        }
+      }
+
+      requestAnimationFrame(stepBounce);
+    }
+
+    mascotBtn.addEventListener("click", () => {
+      if (isAnimating) return;
+
+      tapCount += 1;
+      if (tapResetTimer) clearTimeout(tapResetTimer);
+
+      mascotBtn.classList.remove("tap-bump");
+      void mascotBtn.offsetWidth;
+      mascotBtn.classList.add("tap-bump");
+
+      if (tapCount >= 3) {
+        tapCount = 0;
+        launchBounceOutEasterEgg();
         return;
       }
 
